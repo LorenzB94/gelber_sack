@@ -19,3 +19,6 @@ $RECYCLE.BIN/
 tmp/
 temp/
 *.bak
+
+# Alte Listen (Quelle für das Review, nicht versionieren)
+deleteMe/
