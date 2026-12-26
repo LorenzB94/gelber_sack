@@ -1,0 +1,21 @@
+# Office-Sperrdateien (entstehen, solange eine Datei in Excel/Word geöffnet ist)
+~$*
+*.tmp
+.~lock.*#
+
+# Windows / macOS
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# Editor / Tools
+.vscode/
+.idea/
+.claude/settings.local.json
+
+# Temporäre Rohdaten / Exporte
+tmp/
+temp/
+*.bak
