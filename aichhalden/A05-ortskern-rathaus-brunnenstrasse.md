@@ -2,6 +2,8 @@
 
 Ortsteil **Aichhalden**, Gemeinde Aichhalden (78733) · [Alle Sektionen Aichhalden](README.md)
 
+**Verantwortlich / Team:** 
+
 ## Übersicht
 
 | Nr. | Straße | Häuser | Bemerkung |

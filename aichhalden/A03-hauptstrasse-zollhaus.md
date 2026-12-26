@@ -2,13 +2,15 @@
 
 Ortsteil **Aichhalden**, Gemeinde Aichhalden (78733) · [Alle Sektionen Aichhalden](README.md)
 
+**Verantwortlich / Team:** 
+
 ## Übersicht
 
 | Nr. | Straße | Häuser | Bemerkung |
 |---:|---|---:|---|
 | 1 | [Hauptstraße](#hauptstraße) | 27 |  |
 | 2 | [Zollhausstraße](#zollhausstraße) | 35 |  |
-| 3 | [Bräuhausweg](#bräuhausweg) | 25 | alte Liste: nur bis Dr. Jäger |
+| 3 | [Bräuhausweg](#bräuhausweg) | 25 | nur bis Dr. Jäger austragen (Hausnummer von Dr. Jäger noch klären, Nummern danach löschen) |
 | 4 | [Breitensteinweg](#breitensteinweg) | 3 |  |
 | 5 | [Neuhaus](#neuhaus) | ? | Wohnplatz, in OSM ohne eigene Adresse |
 | 6 | [Zollhaus](#zollhaus) | 1 |  |
@@ -100,7 +102,7 @@ Ortsteil **Aichhalden**, Gemeinde Aichhalden (78733) · [Alle Sektionen Aichhald
 
 ### Bräuhausweg
 
-**25 Häuser** · alte Liste: *Bräuhausweg (bis Dr. Jäger)* · alte Liste: nur bis Dr. Jäger
+**25 Häuser** · alte Liste: *Bräuhausweg (bis Dr. Jäger)* · nur bis Dr. Jäger austragen (Hausnummer von Dr. Jäger noch klären, Nummern danach löschen)
 
 | Haus-Nr. | Name | Haushalte | 2027 | 2028 | 2029 | 2030 | 2031 | Hinweis |
 |---|---|:-:| :-: | :-: | :-: | :-: | :-: |---|

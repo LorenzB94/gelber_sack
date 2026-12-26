@@ -2,6 +2,8 @@
 
 Ortsteil **Rötenberg**, Gemeinde Aichhalden (78733) · [Alle Sektionen Rötenberg](README.md)
 
+**Verantwortlich / Team:** 
+
 ## Übersicht
 
 | Nr. | Straße | Häuser | Bemerkung |

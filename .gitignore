@@ -22,3 +22,6 @@ temp/
 
 # Alte Listen (Quelle für das Review, nicht versionieren)
 deleteMe/
+
+# Erzeugte PDFs (mit 'PDF erzeugen.bat' jederzeit neu erstellbar)
+pdf/
