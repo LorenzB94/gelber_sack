@@ -21,10 +21,27 @@
       <h1>Gelbe Säcke austragen</h1>
       <p>Gemeinde Aichhalden · Aichhalden und Rötenberg</p>
     </div>
+    <button id="start-menue" class="icon" aria-label="Austragung verwalten">⋯</button>
   </header>
-  <p class="start-text">Wähle die Sektion deines Teams. Den Fortschritt speichert dieses Handy.</p>
+  <div id="verbindung" class="verbindung" role="status"></div>
+  <div class="kasten">
+    <div id="runde" class="runde"></div>
+    <div id="gesamt" class="gesamt"></div>
+    <label class="team-wahl"><span>Dieses Handy</span><select id="ich"></select></label>
+  </div>
   <div id="sektionsliste"></div>
   <p class="fuss" id="stand"></p>
+</section>
+
+<!-- Zugangscode -->
+<section id="zugang" class="ansicht zugang" hidden>
+  <h1>Gelbe Säcke austragen</h1>
+  <p>Bitte den Link vom Verein öffnen oder hier den Zugangscode eingeben.</p>
+  <form id="z-form">
+    <input id="z-code" class="feld" aria-label="Zugangscode" autocapitalize="none" autocomplete="off" spellcheck="false">
+    <button class="gross-knopf">Weiter</button>
+    <p id="z-fehler" class="z-fehler" role="alert"></p>
+  </form>
 </section>
 
 <!-- Sektion -->
@@ -33,10 +50,12 @@
     <button id="zurueck" class="icon" aria-label="Zur Sektionsauswahl">‹</button>
     <div class="titel">
       <div id="s-titel"></div>
+      <div class="s-zeile"><span id="s-punkt" class="s-punkt"></span><span id="s-team"></span></div>
       <div class="fortschritt"><div class="balken"><div id="s-balken"></div></div><span id="s-zahl"></span></div>
     </div>
     <button id="menue" class="icon" aria-label="Menü">⋯</button>
   </header>
+  <div id="s-warnung" class="s-warnung" hidden></div>
   <nav class="tabs" role="tablist">
     <button id="tab-karte" role="tab" aria-selected="true">Karte</button>
     <button id="tab-liste" role="tab" aria-selected="false">Liste</button>
@@ -61,6 +80,11 @@
     </div>
     <button id="b-zu" class="icon" aria-label="Schließen">×</button>
   </div>
+  <div id="b-rollen" class="rollen">
+    <button id="b-minus" aria-label="Eine Rolle weniger">−</button>
+    <div aria-live="polite"><b id="b-anzahl">1</b> <span id="b-einheit">Rolle</span></div>
+    <button id="b-plus" aria-label="Eine Rolle mehr">+</button>
+  </div>
   <button id="b-erledigt" class="gross-knopf"></button>
   <div class="b-links">
     <a id="b-route" class="knopf" target="_blank" rel="noopener">Navigation starten</a>
@@ -78,6 +102,8 @@
 <div id="laden" class="laden">Daten werden geladen …</div>
 
 <script src="lib/leaflet.js"></script>
+<script src="config.js"></script>
+<script src="stand.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

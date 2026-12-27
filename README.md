@@ -41,19 +41,28 @@ Voraussetzung: Windows mit Microsoft Edge (ist vorinstalliert). Eine Internetver
 
 ## Handy-App für die Teams
 
-Der Ordner `app/` enthält eine Web-App fürs Handy. Sie braucht keine Installation und keine Anmeldung und läuft in jedem Browser (iPhone und Android). Jedes Team
+Die App liegt in `app/` und läuft unter <https://lorenzb94.github.io/gelber_sack/app/> in jedem Handy-Browser, ohne Installation und Anmeldung.
 
-- wählt seine Sektion (oder bekommt den direkten Link, z. B. `…/#A07`),
-- sieht eine **Karte** mit Zoom, auf der die Straßen der Sektion gelb sind und jedes Haus mit Nummer markiert ist; mit ◎ den eigenen Standort, mit ⤢ wieder die ganze Sektion,
-- tippt ein Haus an und bekommt **Eingeworfen**, **Navigation starten** (öffnet die Navi-App des Handys) und **In OpenStreetMap**,
-- hakt in der **Liste** Haus für Haus ab; erledigte Häuser werden auf der Karte grün,
-- schickt am Ende über **Rückmeldung senden** (unten in der Liste oder im Menü ⋯) den Stand und Notizen (z. B. fehlende Häuser) per WhatsApp, Mail o. ä.
+- **Übersicht:** alle Sektionen mit Team, erledigten Häusern, Rollen und letzter Aktivität. Das Team wird direkt bei der Sektion ausgewählt.
+- **Dieses Handy:** Hier stellt jeder sein Team ein. Dann steht an jedem Haken, wer ihn gesetzt hat, und die App warnt in Sektionen eines anderen Teams.
+- **Karte:** Haus antippen, mit − und + die Anzahl Rollen einstellen, „eingeworfen“ drücken. ◎ zeigt den eigenen Standort, ⤢ die ganze Sektion.
+- **Liste:** Kästchen antippen hakt mit 1 Rolle ab (oder mit der Zahl *Haushalte* aus der Liste). Hausnummer antippen öffnet das Haus auf der Karte, dort lässt sich die Anzahl ändern.
+- **Menü ⋯ in der Übersicht:** Teams anlegen, Link verschicken, neue Austragung starten (setzt alle Häuser auf offen).
+- **Ohne Netz** läuft die App weiter und sendet die Haken später. Bereits angesehene Kartenausschnitte bleiben gespeichert.
 
-Der Fortschritt wird nur auf dem jeweiligen Handy gespeichert, nicht zentral. Nach dem ersten Öffnen funktioniert die App auch bei schlechtem Netz (bereits angesehene Kartenausschnitte bleiben gespeichert).
+**Daten aktualisieren:** `PDF erzeugen.bat` schreibt auch `app/daten.json` neu. Danach committen und pushen.
 
-**Daten aktualisieren:** `PDF erzeugen.bat` schreibt jedes Mal auch `app/daten.json` neu. Danach den Ordner `app/` erneut hochladen.
+### Gemeinsamer Stand (Datenbank)
 
-**Bereitstellen:** Die App muss über **https** erreichbar sein, z. B. über GitHub Pages, Netlify oder den Webspace des Vereins. Hochgeladen wird einfach der Inhalt von `app/`. Achtung: Dann sind die Listen samt eingetragenen Teamnamen und Hinweisen öffentlich abrufbar.
+Damit alle Handys denselben Stand sehen, braucht die App eine Firebase Realtime Database. Ist in `app/config.js` keine Adresse eingetragen, speichert jedes Handy nur für sich.
+
+1. Auf <https://console.firebase.google.com> mit einem Google-Konto ein Projekt anlegen, z. B. `gelbe-saecke`. Google Analytics wird nicht gebraucht, der kostenlose Tarif „Spark“ reicht.
+2. **Realtime Database** öffnen (nicht „Firestore“), **Datenbank erstellen**, Standort **Belgien (europe-west1)**, Modus **gesperrt**.
+3. Reiter **Regeln**: alles durch den Inhalt von `zugang/firebase-regeln.json` ersetzen und **Veröffentlichen**.
+4. Reiter **Daten**: die Adresse (`https://….firebasedatabase.app`) kopieren und in `app/config.js` eintragen. Danach committen und pushen.
+5. Den Link aus `zugang/link-fuer-teams.txt` an die Teams schicken.
+
+Der Ordner `zugang/` wird nicht versioniert, weil das Repo öffentlich ist. Wer den Link hat, kann den Stand sehen und ändern. Ein neuer Code wird in den Regeln und in der Linkdatei ersetzt und beginnt mit leerem Stand und ohne Teams.
 
 ## Listen pflegen
 
@@ -92,6 +101,8 @@ gelber_sack/
 │   └── R01-… bis R03-…
 ├── app/                   Handy-App (statische Web-App, Inhalt hochladen)
 │   ├── index.html, app.js, app.css, sw.js, Icons
+│   ├── stand.js           gemeinsamer Stand (Teams, Haken, Rollen)
+│   ├── config.js          Adresse der Datenbank
 │   ├── daten.json         Sektionen, Straßen, Häuser (von pdf-erzeugen.ps1 erzeugt)
 │   └── lib/               Leaflet 1.9.4 (Kartenbibliothek, BSD-Lizenz)
 ├── tools/
@@ -105,6 +116,7 @@ gelber_sack/
 │   ├── karte/hauskoordinaten.json  amtliche Hauskoordinaten (LGL-BW)
 │   ├── karte/kataster.json         Gebäude und Flächen aus ALKIS (LGL-BW)
 │   └── Strassenliste_Aichhalden_Roetenberg.xlsx
+├── zugang/                Zugangscode und Datenbank-Regeln (nicht versioniert)
 └── pdf/                   Erzeugte PDFs (nicht versioniert)
 ```
 

@@ -1,8 +1,8 @@
 /* Offline-Betrieb: App und Daten aus dem Cache, Kartenkacheln werden beim Ansehen zwischengespeichert */
-const APP = 'gelbesaecke-app-v1', KACHELN = 'gelbesaecke-kacheln-v1';
-const DATEIEN = ['./', 'index.html', 'app.css', 'app.js', 'daten.json', 'lib/leaflet.js', 'lib/leaflet.css', 'icon.svg', 'manifest.webmanifest'];
+const APP = 'gelbesaecke-app-v2', KACHELN = 'gelbesaecke-kacheln-v1';
+const DATEIEN = ['./', 'index.html', 'app.css', 'app.js', 'stand.js', 'config.js', 'daten.json', 'lib/leaflet.js', 'lib/leaflet.css', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(DATEIEN)).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== APP && k !== KACHELN).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (url.hostname === 'tile.openstreetmap.org') { // Kachel: Cache zuerst

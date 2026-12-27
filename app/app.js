@@ -1,84 +1,277 @@
 /* Gelbe Säcke austragen – Handy-App
  * Daten: daten.json (wird von tools/pdf-erzeugen.ps1 aus den Sektionsdokumenten erzeugt)
- * Fortschritt: nur auf diesem Gerät (localStorage), getrennt nach Jahr und Sektion
+ * Fortschritt, Teams und Rollen: stand.js (gemeinsame Datenbank, siehe config.js)
  */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const JAHR = new Date().getFullYear();
-  const GELB = '#ffcc00', GRUEN = '#1f9d55';
+  const GELB = '#ffcc00', GRUEN = '#1f9d55', MAX_ROLLEN = 30;
 
   let DATEN = null, SEK = null, karte = null, schicht = null, standort = null, standortWatch = null;
   const haeuserAufKarte = new Map(); // key -> { form, h, st }
-  let blattKey = null;
+  const gezeigt = new Map();         // key -> zuletzt dargestellter Eintrag, damit nur Geändertes neu gezeichnet wird
+  let blatt = null;                  // { st, h, rollen } des offenen Haus-Fensters
 
-  // ------------------------------------------------------------ Speicher (pro Gerät)
-  const speicherKey = id => `gelbesaecke:${JAHR}:${id}`;
-  function lade(id) {
-    try { const v = JSON.parse(localStorage.getItem(speicherKey(id)) || 'null'); if (v && v.done) return v; } catch (e) { /* kein Speicher */ }
-    return { done: {}, notiz: '' };
+  // ------------------------------------------------------------ Stand (Runde, Teams, Häuser)
+  const dbKey = s => String(s).replace(/\//g, '_').replace(/[.#$\[\]]/g, '-');
+  const hausKey = (st, h) => dbKey(st.name + '|' + h.nr);
+  const runde = () => Stand.hole('runde') || { id: 'start', name: '' };
+  const sekPfad = id => `stand/${runde().id}/${id}`;
+  const sekStand = id => Stand.hole(sekPfad(id)) || {};
+  const eintrag = k => (sekStand(SEK.id).haus || {})[k];
+  const istErledigt = k => !!eintrag(k);
+  const haushalte = h => Math.max(1, parseInt(h.hh, 10) || 1);
+  const rollenText = n => n === 1 ? '1 Rolle' : `${n} Rollen`;
+
+  function teams() {
+    const t = Stand.hole('teams') || {};
+    return Object.keys(t).map(id => ({ id, name: t[id].name })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
   }
-  function speichere(id, v) { try { localStorage.setItem(speicherKey(id), JSON.stringify(v)); } catch (e) { toast('Speichern auf diesem Gerät nicht möglich'); } }
-  let stand = { done: {}, notiz: '' };
-  const hausKey = (st, h) => st.name + '|' + h.nr;
-  const istErledigt = k => !!stand.done[k];
+  const teamName = id => id ? ((Stand.hole('teams') || {})[id] || {}).name || '' : '';
+  const teamDerSektion = sek => teamName(sekStand(sek.id).team) || sek.team || '';
+  const ICH = 'gelbesaecke:ich';
+  function ich() { try { const id = localStorage.getItem(ICH) || ''; return teamName(id) ? id : ''; } catch (e) { return ''; } }
+  function setzeIch(id) { try { localStorage.setItem(ICH, id); } catch (e) { /* egal */ } }
 
-  function zaehle(sek, v) {
-    let n = 0, ok = 0;
-    for (const st of sek.strassen) for (const h of st.haeuser) { n++; if (v.done[hausKey(st, h)]) ok++; }
-    return { n, ok };
+  function aendere(a) { if (!Stand.schreibe(a)) toast('Speichern auf diesem Gerät nicht möglich'); }
+
+  function zaehle(sek) {
+    const s = sekStand(sek.id), haus = s.haus || {};
+    let n = 0, ok = 0, rollen = 0, zuletzt = 0, wer = '';
+    for (const st of sek.strassen) for (const h of st.haeuser) {
+      n++; const e = haus[hausKey(st, h)]; if (!e) continue;
+      ok++; rollen += +e.r || 0; if (e.t > zuletzt) { zuletzt = e.t; wer = e.v; }
+    }
+    return { n, ok, rollen, zuletzt, wer: teamName(wer) };
+  }
+  function vor(t) {
+    const m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return 'gerade eben'; if (m < 60) return `vor ${m} Min.`; if (m < 24 * 60) return `vor ${Math.round(m / 60)} Std.`;
+    return 'am ' + new Date(t).toLocaleDateString('de-DE');
   }
 
   // ------------------------------------------------------------ Start
+  function hashTeile() {
+    const h = decodeURIComponent(location.hash.slice(1)).split('&');
+    return { id: h.find(x => !x.includes('=')) || '', code: (h.find(x => x.startsWith('code=')) || '').slice(5) };
+  }
   fetch('daten.json', { cache: 'no-cache' })
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(d => { DATEN = d; $('laden').hidden = true; route(); })
-    .catch(() => { $('laden').textContent = 'Daten konnten nicht geladen werden. Bitte Internetverbindung prüfen und neu laden.'; });
-  addEventListener('hashchange', route);
+    .then(async d => {
+      DATEN = d;
+      Stand.start(aktualisiere, zeigeZugang);
+      const t = hashTeile();
+      if (t.code && Stand.gemeinsam) {
+        const erg = t.code === Stand.code ? 'ok' : await Stand.setzeCode(t.code);
+        history.replaceState(null, '', location.pathname + location.search + (t.id ? '#' + t.id : '')); // Code nicht in der Adresszeile stehen lassen
+        if (erg === 'netz') toast('Kein Netz – Zugangscode konnte nicht geprüft werden');
+      }
+      uebernimmAlteHaken(); $('laden').hidden = true; route();
+    })
+    .catch(e => { console.error(e); $('laden').textContent = 'Daten konnten nicht geladen werden. Bitte Internetverbindung prüfen und neu laden.'; });
+  addEventListener('hashchange', async () => {
+    const t = hashTeile();
+    if (t.code && Stand.gemeinsam) { await Stand.setzeCode(t.code); location.hash = t.id; }
+    route();
+  });
+
+  // Haken aus der ersten Version der App (nur dieses Handy) weiterverwenden
+  function uebernimmAlteHaken() {
+    if (Stand.gemeinsam || Stand.hole('stand')) return;
+    const a = {}, jahr = new Date().getFullYear();
+    for (const sek of DATEN.sektionen) {
+      let v = null; try { v = JSON.parse(localStorage.getItem(`gelbesaecke:${jahr}:${sek.id}`)); } catch (e) { /* nichts da */ }
+      if (!v) continue;
+      for (const st of sek.strassen) for (const h of st.haeuser) { const t = (v.done || {})[st.name + '|' + h.nr]; if (t) a[`${sekPfad(sek.id)}/haus/${hausKey(st, h)}`] = { r: haushalte(h), t, v: '' }; }
+      if (v.notiz) a[`${sekPfad(sek.id)}/notiz`] = v.notiz;
+    }
+    if (Object.keys(a).length) Stand.schreibe(a);
+  }
 
   function route() {
     if (!DATEN) return;
-    const id = decodeURIComponent(location.hash.slice(1));
-    const sek = DATEN.sektionen.find(s => s.id === id);
+    if (!Stand.bereit) { zeigeZugang(); return; }
+    $('zugang').hidden = true;
+    const sek = DATEN.sektionen.find(s => s.id === hashTeile().id);
     if (sek) oeffneSektion(sek); else zeigeStart();
   }
+  function zeigeZugang() {
+    SEK = null; schliesseBlatt(); dialogZu(); stoppeStandort();
+    $('start').hidden = $('sektion').hidden = true; $('zugang').hidden = false;
+  }
+  $('z-form').addEventListener('submit', async e => {
+    e.preventDefault(); $('z-fehler').textContent = 'Wird geprüft …';
+    const erg = await Stand.setzeCode($('z-code').value);
+    $('z-fehler').textContent = erg === 'falsch' ? 'Dieser Code stimmt nicht.' : erg === 'netz' ? 'Keine Verbindung. Bitte Internet prüfen.' : '';
+    if (erg === 'ok') route();
+  });
 
+  /** Wird bei jeder Änderung aufgerufen, egal ob von diesem oder einem anderen Handy */
+  function aktualisiere() {
+    if (!DATEN || !Stand.bereit) return;
+    zeigeVerbindung();
+    if (SEK) aktualisiereSektion(); else if (!$('start').hidden) zeichneStart();
+  }
+  function zeigeVerbindung() {
+    const s = Stand.status();
+    const text = !s.gemeinsam ? 'Nur auf diesem Handy gespeichert'
+      : s.offen ? `${s.verbunden ? 'Wird gesendet' : 'Kein Netz'} – ${s.offen} ${s.offen === 1 ? 'Änderung wartet' : 'Änderungen warten'}`
+      : s.verbunden ? 'Live – alle Teams sehen denselben Stand' : 'Keine Verbindung – Stand kann veraltet sein';
+    const art = !s.gemeinsam ? 'lokal' : s.verbunden && !s.offen ? 'live' : 'warte';
+    $('verbindung').textContent = text; $('verbindung').className = 'verbindung ' + art;
+    $('s-punkt').className = 's-punkt ' + art; $('s-punkt').title = text;
+  }
+
+  // ------------------------------------------------------------ Übersicht
   function zeigeStart() {
     SEK = null; schliesseBlatt(); stoppeStandort();
     $('sektion').hidden = true; $('start').hidden = false;
     document.title = 'Gelbe Säcke austragen';
-    let html = '';
+    zeigeVerbindung(); zeichneStart();
+    $('stand').textContent = `Datenstand ${DATEN.stand} · Karte © OpenStreetMap-Mitwirkende · Hauskoordinaten © LGL-BW, dl-de/by-2-0`;
+  }
+  function teamAuswahl(gewaehlt, leer) {
+    return `<option value="">${esc(leer)}</option>` + teams().map(t => `<option value="${esc(t.id)}"${t.id === gewaehlt ? ' selected' : ''}>${esc(t.name)}</option>`).join('') + '<option value="+">+ Neues Team …</option>';
+  }
+  function zeichneStart() {
+    // Eine gerade aufgeklappte Auswahl nicht unter dem Finger wegziehen
+    const aktiv = document.activeElement;
+    if (aktiv && aktiv.tagName === 'SELECT' && $('start').contains(aktiv)) return;
+    const mein = ich();
+    let html = '', gn = 0, gok = 0, gr = 0;
     for (const ot of ['Aichhalden', 'Rötenberg']) {
       const liste = DATEN.sektionen.filter(s => s.ortsteil === ot); if (!liste.length) continue;
       html += `<div class="ortsteil">Ortsteil ${esc(ot)}</div>`;
       for (const s of liste) {
-        const z = zaehle(s, lade(s.id)), pz = z.n ? Math.round(z.ok / z.n * 100) : 0;
-        html += `<button class="sek-karte" data-id="${esc(s.id)}"><span class="badge">${esc(s.id)}</span>
+        const z = zaehle(s), tid = teamName(sekStand(s.id).team) ? sekStand(s.id).team : '', fertig = z.n && z.ok === z.n;
+        gn += z.n; gok += z.ok; gr += z.rollen;
+        html += `<div class="sek-karte${mein && mein === tid ? ' mein' : ''}${fertig ? ' fertig' : ''}">
+          <button class="sek-auf" data-id="${esc(s.id)}"><span class="badge">${esc(s.id)}</span>
           <span class="mitte"><span class="name">${esc(s.titel)}</span><br>
-          <span class="klein">${z.ok ? `${z.ok} von ${z.n} Häusern erledigt` : `${z.n} Häuser`}${s.team ? ' · ' + esc(s.team) : ''}</span>
-          ${z.ok ? `<div class="mini-balken"><div style="width:${pz}%"></div></div>` : ''}</span><span class="pfeil">›</span></button>`;
+          <span class="klein">${fertig ? `✓ Fertig · ${rollenText(z.rollen)}` : z.ok ? `${z.ok} von ${z.n} Häusern · ${rollenText(z.rollen)}` : `${z.n} Häuser · noch nicht begonnen`}</span>
+          ${z.ok ? `<span class="mini-balken"><span style="width:${z.ok / z.n * 100}%"></span></span><span class="klein">zuletzt ${vor(z.zuletzt)}${z.wer ? ' von ' + esc(z.wer) : ''}</span>` : ''}</span><span class="pfeil">›</span></button>
+          <label class="team-wahl"><span>Team</span><select data-team="${esc(s.id)}" class="${tid || s.team ? '' : 'leer'}">${teamAuswahl(tid, s.team || 'noch niemand')}</select></label></div>`;
       }
     }
     $('sektionsliste').innerHTML = html;
-    $('stand').textContent = `Datenstand ${DATEN.stand} · Karte © OpenStreetMap-Mitwirkende · Hauskoordinaten © LGL-BW, dl-de/by-2-0`;
+    $('ich').innerHTML = teamAuswahl(mein, 'bitte wählen');
+    $('gesamt').innerHTML = `<div class="g-zahl"><b>${gok}</b> von ${gn} Häusern</div><div class="g-zahl"><b>${gr}</b> ${gr === 1 ? 'Rolle' : 'Rollen'}</div>
+      <div class="mini-balken"><span style="width:${gn ? gok / gn * 100 : 0}%"></span></div>`;
+    $('runde').textContent = runde().name ? `Austragung ${runde().name}` : 'Aktuelle Austragung';
   }
-  $('sektionsliste').addEventListener('click', e => { const b = e.target.closest('.sek-karte'); if (b) location.hash = b.dataset.id; });
+  $('sektionsliste').addEventListener('click', e => { const b = e.target.closest('.sek-auf'); if (b) location.hash = b.dataset.id; });
+  $('sektionsliste').addEventListener('change', e => {
+    const id = e.target.dataset.team; if (!id) return;
+    const wert = e.target.value; e.target.blur();
+    if (wert === '+') neuesTeam(t => aendere({ [`${sekPfad(id)}/team`]: t }));
+    else aendere({ [`${sekPfad(id)}/team`]: wert || null });
+  });
+  $('ich').addEventListener('change', e => {
+    const wert = e.target.value; e.target.blur();
+    if (wert === '+') neuesTeam(t => { setzeIch(t); zeichneStart(); }); else { setzeIch(wert); zeichneStart(); }
+  });
+  $('start').addEventListener('focusout', () => setTimeout(() => { if (!SEK && DATEN && !$('start').hidden) zeichneStart(); }, 0));
+  setInterval(() => { if (DATEN && !SEK && !$('start').hidden) zeichneStart(); }, 60000); // „vor x Min.“
+
+  // ------------------------------------------------------------ Teams, Runde, Link
+  const neueId = v => v + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  function legeTeamAn(name) {
+    name = name.trim().slice(0, 60); if (!name) return null;
+    const da = teams().find(t => t.name.toLowerCase() === name.toLowerCase()); if (da) return da.id;
+    const id = neueId('t'); aendere({ [`teams/${id}`]: { name } }); return id;
+  }
+  function neuesTeam(danach) {
+    dialog(`<h2>Neues Team</h2><p>Name des Fahrers oder des Teams, z. B. „Eugen und Pius“.</p>
+      <form id="t-form"><input id="t-name" class="feld" maxlength="60" autocomplete="off" aria-label="Name des Teams">
+      <div class="reihe"><button type="button" class="knopf" data-zu>Abbrechen</button><button class="knopf voll">Anlegen</button></div></form>`);
+    $('t-name').focus();
+    $('t-form').onsubmit = e => { e.preventDefault(); const id = legeTeamAn($('t-name').value); if (!id) return; dialogZu(); danach(id); };
+    aktualisiere(); // Auswahl zurück auf den alten Wert
+  }
+  function verwalteTeams() {
+    const liste = teams();
+    dialog(`<h2>Teams</h2>${liste.length ? '' : '<p>Noch keine Teams angelegt.</p>'}
+      ${liste.map(t => {
+        const sek = DATEN.sektionen.filter(s => sekStand(s.id).team === t.id).map(s => s.id).join(', ');
+        return `<div class="team-zeile"><span><b>${esc(t.name)}</b><br><span class="klein">${sek || 'keine Sektion'}</span></span><button class="knopf" data-weg="${esc(t.id)}">Entfernen</button></div>`;
+      }).join('')}
+      <form id="t-form"><label class="klein" for="t-namen">Neue Teams, eines pro Zeile</label><textarea id="t-namen" class="feld" rows="3"></textarea>
+      <div class="reihe"><button type="button" class="knopf" data-zu>Schließen</button><button class="knopf voll">Hinzufügen</button></div></form>`);
+    $('t-form').onsubmit = e => { e.preventDefault(); $('t-namen').value.split('\n').forEach(legeTeamAn); verwalteTeams(); };
+    $('dialog-inhalt').querySelectorAll('[data-weg]').forEach(b => {
+      b.onclick = () => {
+        if (b.dataset.sicher !== '1') { b.dataset.sicher = '1'; b.textContent = 'Wirklich?'; return; }
+        const a = { [`teams/${b.dataset.weg}`]: null };
+        for (const s of DATEN.sektionen) if (sekStand(s.id).team === b.dataset.weg) a[`${sekPfad(s.id)}/team`] = null;
+        aendere(a); verwalteTeams();
+      };
+    });
+  }
+  function neueRunde() {
+    dialog(`<h2>Neue Austragung starten</h2>
+      <p>Alle Häuser stehen danach wieder auf offen${Stand.gemeinsam ? ', <b>bei allen Teams</b>' : ''}. Die Teams bleiben ihren Sektionen zugeteilt, die Notizen beginnen neu.</p>
+      <form id="r-form"><label class="klein" for="r-tag">Tag der Austragung</label><input id="r-tag" type="date" class="feld" required>
+      <div class="reihe"><button type="button" class="knopf" data-zu>Abbrechen</button><button class="knopf voll">Neu starten</button></div></form>`);
+    const d = new Date(); $('r-tag').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    $('r-form').onsubmit = e => {
+      e.preventDefault(); const id = neueId('r'), a = {};
+      for (const s of DATEN.sektionen) { const t = sekStand(s.id).team; if (t) a[`stand/${id}/${s.id}/team`] = t; }
+      a.runde = { id, name: $('r-tag').value.split('-').reverse().join('.') };
+      aendere(a); dialogZu(); toast('Neue Austragung gestartet');
+    };
+  }
+  const teamLink = id => location.origin + location.pathname + '#' + (id ? id + '&' : '') + (Stand.gemeinsam ? 'code=' + Stand.code : '');
+  function linkTeilen(id) {
+    const text = teamLink(id).replace(/[#&]$/, '');
+    if (navigator.share) { navigator.share({ title: 'Gelbe Säcke austragen', text }).catch(() => { /* abgebrochen */ }); return; }
+    textDialog('Link für die Teams', 'Diesen Link per WhatsApp oder E-Mail an die Teams schicken. Wer ihn hat, kann den Stand sehen und ändern.', text);
+  }
+  $('start-menue').addEventListener('click', () => {
+    dialog(`<h2>Austragung verwalten</h2>
+      <button class="menue-punkt" id="v-teams">Teams anlegen und entfernen</button>
+      <button class="menue-punkt" id="v-link">Link an die Teams schicken</button>
+      <button class="menue-punkt" id="v-hilfe">So funktioniert’s</button>
+      <button class="menue-punkt rot" id="v-runde">Neue Austragung starten</button>
+      <button class="menue-punkt" data-zu>Schließen</button>`);
+    $('v-teams').onclick = verwalteTeams; $('v-hilfe').onclick = hilfe; $('v-runde').onclick = neueRunde;
+    $('v-link').onclick = () => { dialogZu(); linkTeilen(''); };
+  });
 
   // ------------------------------------------------------------ Sektion
   function oeffneSektion(sek) {
-    SEK = sek; stand = lade(sek.id);
+    SEK = sek; schliesseBlatt(); gezeigt.clear();
     $('start').hidden = true; $('sektion').hidden = false;
     document.title = `${sek.id} ${sek.titel} – Gelbe Säcke`;
     $('s-titel').textContent = `${sek.id} · ${sek.titel}`;
-    baueListe(); baueKarte(); zeigeTab('karte'); aktualisiereFortschritt();
+    baueListe(); baueKarte(); zeigeTab('karte'); zeigeVerbindung(); aktualisiereSektion();
   }
   $('zurueck').addEventListener('click', () => { location.hash = ''; });
 
-  function aktualisiereFortschritt() {
-    const z = zaehle(SEK, stand);
+  function aktualisiereSektion() {
+    const z = zaehle(SEK), s = sekStand(SEK.id), team = teamDerSektion(SEK), mein = ich();
     $('s-zahl').textContent = `${z.ok} / ${z.n}`;
     $('s-balken').style.width = (z.n ? z.ok / z.n * 100 : 0) + '%';
+    $('s-team').textContent = `${team || 'Kein Team zugeteilt'} · ${rollenText(z.rollen)}`;
+    const fremd = mein && team && teamName(mein) !== team;
+    $('s-warnung').hidden = !fremd; if (fremd) $('s-warnung').textContent = `Achtung: Diese Sektion ist ${team} zugeteilt, nicht ${teamName(mein)}.`;
+    SEK.strassen.forEach((st, si) => {
+      let ok = 0;
+      st.haeuser.forEach((h, hi) => {
+        const k = hausKey(st, h), e = eintrag(k), sig = e ? 'r' + e.r : ''; if (e) ok++;
+        if (gezeigt.get(k) === sig) return;
+        gezeigt.set(k, sig);
+        const kachel = $(`h-${si}-${hi}`);
+        kachel.classList.toggle('ok', !!e); kachel.querySelector('.ck span').textContent = e ? '✓' : '';
+        const r = e ? e.r : haushalte(h), rl = kachel.querySelector('.hh');
+        rl.hidden = r === 1; rl.textContent = rollenText(r);
+        const m = haeuserAufKarte.get(k); if (m) stil(m, e);
+      });
+      const zel = $(`z-${si}`);
+      if (st.haeuser.length) { zel.textContent = `${ok}/${st.haeuser.length}`; zel.classList.toggle('fertig', ok === st.haeuser.length); }
+    });
+    const no = $('notiz'); if (document.activeElement !== no && !notizTimer) no.value = s.notiz || '';
+    if (blatt) fuelleBlatt();
   }
 
   function zeigeTab(t) {
@@ -90,22 +283,21 @@
   $('tab-liste').addEventListener('click', () => { schliesseBlatt(); zeigeTab('liste'); });
 
   // ------------------------------------------------------------ Liste
+  let notizTimer = null;
   function baueListe() {
     let html = '';
     SEK.strassen.forEach((st, si) => {
-      const z = st.haeuser.filter(h => istErledigt(hausKey(st, h))).length;
       html += `<div class="strasse" data-si="${si}">
         <div class="str-kopf"><button class="n" data-karte="${si}">${esc(st.name)}</button>
-          <span class="z${z && z === st.haeuser.length ? ' fertig' : ''}" id="z-${si}">${st.haeuser.length ? `${z}/${st.haeuser.length}` : 'Nummern unbekannt'}</span>
+          <span class="z" id="z-${si}">${st.haeuser.length ? '' : 'Nummern unbekannt'}</span>
           <a href="${esc(st.link)}" target="_blank" rel="noopener">OSM ↗</a></div>`;
       if (st.bemerkung) html += `<div class="str-bem">${esc(st.bemerkung)}</div>`;
       if (st.ohneNr && st.ohneNr.length) html += `<div class="str-bem warn">Wohngebäude ohne eigene Hausnummer bei Nr. ${esc(st.ohneNr.join(', '))} (Karte: rosa umrandet) – prüfen, ob dort jemand wohnt.</div>`;
       html += '<div class="haeuser">';
       st.haeuser.forEach((h, hi) => {
-        const k = hausKey(st, h), hh = parseInt(h.hh, 10);
-        html += `<div class="haus${istErledigt(k) ? ' ok' : ''}" id="h-${si}-${hi}">
-          <button class="ck" data-ck="${si}-${hi}" aria-label="${esc(st.name + ' ' + h.nr)} abhaken"><span>${istErledigt(k) ? '✓' : ''}</span></button>
-          <button class="nr" data-info="${si}-${hi}">${esc(h.nr)}${hh > 1 ? `<span class="hh">${hh} Hh.</span>` : ''}${/prüfen/.test(h.hinweis || '') ? '<span class="pr">?</span>' : ''}</button></div>`;
+        html += `<div class="haus" id="h-${si}-${hi}">
+          <button class="ck" data-ck="${si}-${hi}" aria-label="${esc(st.name + ' ' + h.nr)} abhaken"><span></span></button>
+          <button class="nr" data-info="${si}-${hi}">${esc(h.nr)}<span class="hh" hidden></span>${/prüfen/.test(h.hinweis || '') ? '<span class="pr">?</span>' : ''}</button></div>`;
       });
       html += '</div></div>';
     });
@@ -114,30 +306,23 @@
       <textarea id="notiz" placeholder="z. B. Hauptstraße 14/1 fehlt, 2 Haushalte"></textarea>
       <div class="reihe"><button class="knopf voll" id="teilen1">Rückmeldung senden</button></div></div>`;
     $('liste').innerHTML = html;
-    $('notiz').value = stand.notiz || '';
-    $('notiz').addEventListener('input', e => { stand.notiz = e.target.value; speichere(SEK.id, stand); });
+    const no = $('notiz'), pfad = `${sekPfad(SEK.id)}/notiz`;
+    const sichern = () => { if (!notizTimer) return; clearTimeout(notizTimer); notizTimer = null; aendere({ [pfad]: no.value || null }); };
+    no.addEventListener('input', () => { clearTimeout(notizTimer); notizTimer = setTimeout(sichern, 800); });
+    no.addEventListener('blur', sichern);
     $('teilen1').addEventListener('click', teilen);
   }
   $('liste').addEventListener('click', e => {
     const ck = e.target.closest('[data-ck]'), info = e.target.closest('[data-info]'), ka = e.target.closest('[data-karte]');
-    if (ck) { const [si, hi] = ck.dataset.ck.split('-').map(Number); umschalten(SEK.strassen[si], SEK.strassen[si].haeuser[hi]); }
+    if (ck) { const [si, hi] = ck.dataset.ck.split('-').map(Number), st = SEK.strassen[si], h = st.haeuser[hi]; trageEin(st, h, istErledigt(hausKey(st, h)) ? null : haushalte(h)); }
     else if (info) { const [si, hi] = info.dataset.info.split('-').map(Number); zeigeHausAufKarte(SEK.strassen[si], SEK.strassen[si].haeuser[hi]); }
     else if (ka) { zeigeStrasseAufKarte(SEK.strassen[+ka.dataset.karte]); }
   });
 
-  function umschalten(st, h) {
-    const k = hausKey(st, h);
-    if (stand.done[k]) delete stand.done[k]; else stand.done[k] = Date.now();
-    speichere(SEK.id, stand);
-    const si = SEK.strassen.indexOf(st), hi = st.haeuser.indexOf(h), ok = istErledigt(k);
-    const kachel = $(`h-${si}-${hi}`);
-    if (kachel) { kachel.classList.toggle('ok', ok); kachel.querySelector('.ck span').textContent = ok ? '✓' : ''; }
-    const zz = st.haeuser.filter(x => istErledigt(hausKey(st, x))).length, zel = $(`z-${si}`);
-    if (zel && st.haeuser.length) { zel.textContent = `${zz}/${st.haeuser.length}`; zel.classList.toggle('fertig', zz === st.haeuser.length); }
-    const m = haeuserAufKarte.get(k); if (m) stil(m, ok);
-    if (blattKey === k) fuelleBlatt(st, h);
-    aktualisiereFortschritt();
-    if (navigator.vibrate) try { navigator.vibrate(ok ? 30 : 10); } catch (e) { /* egal */ }
+  /** rollen: Anzahl eingeworfener Rollen, null = Haus wieder offen */
+  function trageEin(st, h, rollen) {
+    aendere({ [`${sekPfad(SEK.id)}/haus/${hausKey(st, h)}`]: rollen == null ? null : { r: rollen, t: Date.now(), v: ich() || sekStand(SEK.id).team || '' } });
+    if (navigator.vibrate) try { navigator.vibrate(rollen == null ? 10 : 30); } catch (e) { /* egal */ }
   }
 
   // ------------------------------------------------------------ Karte
@@ -173,13 +358,14 @@
       form.bindTooltip(esc(h.nr), { permanent: true, direction: 'center', className: 'hnr-label', interactive: false });
       form.on('click', ev => { L.DomEvent.stopPropagation(ev); zeigeBlatt(st, h); });
       form.addTo(schicht);
-      const m = { form, h, st }; haeuserAufKarte.set(hausKey(st, h), m); stil(m, istErledigt(hausKey(st, h)));
+      const m = { form, h, st }; haeuserAufKarte.set(hausKey(st, h), m); stil(m, null);
     }
     ganzeSektion(); zoomKlassen();
   }
-  function stil(m, ok) {
-    m.form.setStyle({ color: ok ? '#0f5a30' : '#a07c00', fillColor: ok ? GRUEN : GELB, fillOpacity: ok ? 0.9 : 0.85 });
-    const t = m.form.getTooltip(); if (t) { t.setContent(ok ? '✓ ' + esc(m.h.nr) : esc(m.h.nr)); const el = t.getElement(); if (el) el.classList.toggle('ok', ok); }
+  function stil(m, e) {
+    m.form.setStyle({ color: e ? '#0f5a30' : '#a07c00', fillColor: e ? GRUEN : GELB, fillOpacity: e ? 0.9 : 0.85 });
+    const t = m.form.getTooltip(); if (!t) return;
+    t.setContent(e ? `✓ ${esc(m.h.nr)}${e.r === 1 ? '' : ` (${e.r})`}` : esc(m.h.nr)); const el = t.getElement(); if (el) el.classList.toggle('ok', !!e);
   }
   function zoomKlassen() {
     const z = karte.getZoom(), c = karte.getContainer();
@@ -210,31 +396,43 @@
     if (/Android/.test(ua)) return `geo:${q}?q=${q}(${encodeURIComponent(name)})`;
     return `https://www.openstreetmap.org/directions?route=%3B${q}#map=18/${q.replace(',', '/')}`;
   }
-  function zeigeBlatt(st, h) { blattKey = hausKey(st, h); fuelleBlatt(st, h); $('blatt').hidden = false; }
-  function fuelleBlatt(st, h) {
-    const ok = istErledigt(hausKey(st, h)), hh = parseInt(h.hh, 10);
+  function zeigeBlatt(st, h) { blatt = { st, h, rollen: haushalte(h) }; fuelleBlatt(); $('b-rollen').hidden = false; $('blatt').hidden = false; }
+  function fuelleBlatt() {
+    const { st, h } = blatt, e = eintrag(hausKey(st, h)), hh = haushalte(h);
+    if (e) blatt.rollen = +e.r || 0;
     $('b-adresse').textContent = `${st.name} ${h.nr}`;
-    let info = hh > 1 ? `${hh} Haushalte – ${hh} Rollen einwerfen` : '1 Rolle einwerfen';
-    if (/prüfen/.test(h.hinweis || '')) info += ` · <span class="warn">${esc(h.hinweis)}</span>`;
-    else if (h.hinweis) info += ' · ' + esc(h.hinweis);
-    if (st.bemerkung) info += `<br>${esc(st.bemerkung)}`;
-    if (!h.ll) info += '<br>Lage nicht bekannt – Link zeigt die Straße.';
-    $('b-info').innerHTML = info;
-    const b = $('b-erledigt'); b.textContent = ok ? '✓ Eingeworfen – rückgängig' : 'Eingeworfen'; b.classList.toggle('ok', ok);
-    b.onclick = () => umschalten(st, h);
+    const info = [];
+    if (e) info.push(`<span class="gut">✓ ${rollenText(blatt.rollen)} eingeworfen, ${vor(e.t)}${teamName(e.v) ? ' von ' + esc(teamName(e.v)) : ''}</span>`);
+    else if (hh > 1) info.push(`Laut Liste ${hh} Haushalte`);
+    if (h.hinweis) info.push(/prüfen/.test(h.hinweis) ? `<span class="warn">${esc(h.hinweis)}</span>` : esc(h.hinweis));
+    if (st.bemerkung) info.push(esc(st.bemerkung));
+    if (!h.ll) info.push('Lage nicht bekannt – Link zeigt die Straße.');
+    $('b-info').innerHTML = info.join('<br>');
+    $('b-anzahl').textContent = blatt.rollen; $('b-einheit').textContent = blatt.rollen === 1 ? 'Rolle' : 'Rollen';
+    $('b-minus').disabled = blatt.rollen <= 0; $('b-plus').disabled = blatt.rollen >= MAX_ROLLEN;
+    const b = $('b-erledigt'); b.classList.toggle('ok', !!e);
+    b.textContent = e ? 'Rückgängig machen' : blatt.rollen ? `${rollenText(blatt.rollen)} eingeworfen` : 'Erledigt ohne Rolle';
+    b.onclick = () => { if (e) { blatt.rollen = hh; trageEin(st, h, null); } else trageEin(st, h, blatt.rollen); };
     const ll = h.ll || st.ort;
     $('b-route').hidden = !ll; if (ll) $('b-route').href = routeLink(ll, `${st.name} ${h.nr}`);
     $('b-osm').href = h.ll ? `https://www.openstreetmap.org/?mlat=${h.ll[0]}&mlon=${h.ll[1]}#map=19/${h.ll[0]}/${h.ll[1]}` : st.link;
   }
+  function rollenAendern(d) {
+    if (!blatt) return;
+    blatt.rollen = Math.min(MAX_ROLLEN, Math.max(0, blatt.rollen + d));
+    if (istErledigt(hausKey(blatt.st, blatt.h))) trageEin(blatt.st, blatt.h, blatt.rollen); else fuelleBlatt();
+  }
+  $('b-minus').addEventListener('click', () => rollenAendern(-1));
+  $('b-plus').addEventListener('click', () => rollenAendern(1));
   function zeigeOrtBlatt(st) {
-    blattKey = null;
+    blatt = null; $('b-rollen').hidden = true;
     $('b-adresse').textContent = st.name;
     $('b-info').innerHTML = esc(st.bemerkung || 'Wohnplatz ohne bekannte Hausnummern – Häuser in den Notizen eintragen.');
     const b = $('b-erledigt'); b.textContent = 'Zur Liste'; b.classList.remove('ok'); b.onclick = () => { schliesseBlatt(); zeigeTab('liste'); };
     $('b-route').hidden = false; $('b-route').href = routeLink(st.ort, st.name); $('b-osm').href = st.link;
     $('blatt').hidden = false;
   }
-  function schliesseBlatt() { $('blatt').hidden = true; blattKey = null; }
+  function schliesseBlatt() { $('blatt').hidden = true; blatt = null; }
   $('b-zu').addEventListener('click', schliesseBlatt);
 
   // ------------------------------------------------------------ Standort
@@ -259,44 +457,63 @@
   function dialogZu() { $('dialog').hidden = true; }
   $('dialog').addEventListener('click', e => { if (e.target === $('dialog') || e.target.closest('[data-zu]')) dialogZu(); });
   $('menue').addEventListener('click', () => {
-    const z = zaehle(SEK, stand);
+    const z = zaehle(SEK), tid = sekStand(SEK.id).team;
     dialog(`<h2>${esc(SEK.id)} · ${esc(SEK.titel)}</h2>
-      <p>${z.ok} von ${z.n} Häusern erledigt${SEK.team ? ' · Team: ' + esc(SEK.team) : ''}</p>
+      <p>${z.ok} von ${z.n} Häusern erledigt · ${rollenText(z.rollen)}</p>
+      <label class="team-wahl gross"><span>Team</span><select id="m-team">${teamAuswahl(tid, SEK.team || 'noch niemand')}</select></label>
+      <button class="menue-punkt" id="m-link">Link zu dieser Sektion schicken</button>
       <button class="menue-punkt" id="m-teilen">Rückmeldung an den Verein senden</button>
       <button class="menue-punkt" id="m-hilfe">So funktioniert’s</button>
       <button class="menue-punkt rot" id="m-reset">Alle Häuser dieser Sektion zurücksetzen</button>
       <button class="menue-punkt" data-zu>Schließen</button>`);
+    const id = SEK.id;
+    $('m-team').onchange = e => {
+      const wert = e.target.value;
+      if (wert === '+') neuesTeam(t => aendere({ [`${sekPfad(id)}/team`]: t }));
+      else { aendere({ [`${sekPfad(id)}/team`]: wert || null }); dialogZu(); }
+    };
+    $('m-link').onclick = () => { dialogZu(); linkTeilen(id); };
     $('m-teilen').onclick = () => { dialogZu(); teilen(); };
     $('m-hilfe').onclick = hilfe;
     $('m-reset').onclick = () => {
-      dialog(`<h2>Wirklich zurücksetzen?</h2><p>Alle Haken der Sektion ${esc(SEK.id)} auf diesem Handy werden gelöscht. Die Notizen bleiben.</p>
+      dialog(`<h2>Wirklich zurücksetzen?</h2><p>Alle Haken der Sektion ${esc(id)} werden gelöscht${Stand.gemeinsam ? ', <b>bei allen Teams</b>' : ''}. Die Notizen bleiben.</p>
       <div class="reihe"><button class="knopf" data-zu>Abbrechen</button><button class="knopf voll" id="m-ja">Zurücksetzen</button></div>`);
-      $('m-ja').onclick = () => { stand.done = {}; speichere(SEK.id, stand); dialogZu(); oeffneSektion(SEK); toast('Zurückgesetzt'); };
+      $('m-ja').onclick = () => {
+        const a = {}; for (const k in sekStand(id).haus || {}) a[`${sekPfad(id)}/haus/${k}`] = null;
+        aendere(a); dialogZu(); toast('Zurückgesetzt');
+      };
     };
   });
   function hilfe() {
     dialog(`<h2>So funktioniert’s</h2>
-      <p><b>Karte:</b> Gelb sind die Straßen und Häuser deiner Sektion. Haus antippen → „Eingeworfen“ drücken. Erledigte Häuser werden grün.</p>
-      <p><b>Liste:</b> Kästchen links antippen = abhaken. Hausnummer antippen = Haus auf der Karte zeigen. Straßenname antippen = Straße auf der Karte zeigen.</p>
-      <p><b>Navigation:</b> Im Haus-Fenster startet „Navigation starten“ die Navi-App des Handys.</p>
+      <p><b>Karte:</b> Gelb sind die Straßen und Häuser deiner Sektion. Haus antippen, Rollen einstellen, „eingeworfen“ drücken. Erledigte Häuser werden grün.</p>
+      <p><b>Rollen:</b> Wohnen mehrere Familien im Haus, mit <b>+</b> die Zahl erhöhen. Das geht auch noch nach dem Abhaken. 0 heißt: erledigt, aber nichts eingeworfen.</p>
+      <p><b>Liste:</b> Kästchen antippen = abhaken (1 Rolle oder die Zahl aus der Liste). Hausnummer antippen = Haus auf der Karte zeigen und Rollen ändern.</p>
+      <p><b>Teams:</b> In der Übersicht bei jeder Sektion auswählen, wer sie austrägt. Unter „Dieses Handy“ stellst du ein, zu welchem Team du gehörst.</p>
       <p><b>Rosa umrandet:</b> Wohnhaus ohne eigene Hausnummer – bitte prüfen, ob dort jemand wohnt.</p>
-      <p><b>Speichern:</b> Die Haken bleiben auf diesem Handy gespeichert, auch ohne Internet. Am Ende „Rückmeldung senden“ antippen.</p>
+      <p><b>Speichern:</b> ${Stand.gemeinsam ? 'Alle Handys sehen denselben Stand. Ohne Netz einfach weitermachen, die Haken werden später gesendet.' : 'Die Haken bleiben nur auf diesem Handy gespeichert. Am Ende „Rückmeldung senden“ antippen.'}</p>
       <button class="menue-punkt" data-zu>Schließen</button>`);
   }
   function rueckmeldungText() {
-    const z = zaehle(SEK, stand), offen = [];
-    for (const st of SEK.strassen) { const o = st.haeuser.filter(h => !istErledigt(hausKey(st, h))).map(h => h.nr); if (o.length) offen.push(`${st.name} ${o.join(', ')}`); }
-    let t = `Gelbe Säcke ${JAHR} – Sektion ${SEK.id} ${SEK.titel}\nErledigt: ${z.ok} von ${z.n} Häusern (${z.n ? Math.round(z.ok / z.n * 100) : 0} %)`;
+    const z = zaehle(SEK), offen = [], mehr = [], team = teamDerSektion(SEK), notiz = ($('notiz').value || '').trim();
+    for (const st of SEK.strassen) {
+      const o = st.haeuser.filter(h => !istErledigt(hausKey(st, h))).map(h => h.nr); if (o.length) offen.push(`${st.name} ${o.join(', ')}`);
+      const m = st.haeuser.filter(h => { const e = eintrag(hausKey(st, h)); return e && e.r !== 1; }).map(h => `${h.nr} (${eintrag(hausKey(st, h)).r})`); if (m.length) mehr.push(`${st.name} ${m.join(', ')}`);
+    }
+    let t = `Gelbe Säcke${runde().name ? ' ' + runde().name : ''} – Sektion ${SEK.id} ${SEK.titel}${team ? `\nTeam: ${team}` : ''}\nErledigt: ${z.ok} von ${z.n} Häusern, ${rollenText(z.rollen)}`;
+    if (mehr.length) t += `\n\nAndere Anzahl als 1 Rolle:\n${mehr.join('\n')}`;
     t += offen.length ? `\n\nNoch offen:\n${offen.join('\n')}` : '\n\nAlle Häuser erledigt.';
-    if ((stand.notiz || '').trim()) t += `\n\nNotizen:\n${stand.notiz.trim()}`;
+    if (notiz) t += `\n\nNotizen:\n${notiz}`;
     return t;
   }
   function teilen() {
     const text = rueckmeldungText();
     if (navigator.share) { navigator.share({ title: `Gelbe Säcke ${SEK.id}`, text }).catch(() => { /* abgebrochen */ }); return; }
-    dialog(`<h2>Rückmeldung</h2><p>Text kopieren und per WhatsApp oder E-Mail an den Verein schicken.</p>
-      <textarea id="r-text" style="width:100%;min-height:200px;font:15px/1.4 inherit;border:1px solid #e3dfd8;border-radius:8px;padding:10px" readonly></textarea>
-      <div class="reihe"><button class="knopf voll" id="r-kopie">Kopieren</button><button class="knopf" data-zu>Schließen</button></div>`);
+    textDialog('Rückmeldung', 'Text kopieren und per WhatsApp oder E-Mail an den Verein schicken.', text);
+  }
+  function textDialog(titel, erklaerung, text) {
+    dialog(`<h2>${esc(titel)}</h2><p>${esc(erklaerung)}</p><textarea id="r-text" class="feld" rows="7" readonly></textarea>
+      <div class="reihe"><button class="knopf" data-zu>Schließen</button><button class="knopf voll" id="r-kopie">Kopieren</button></div>`);
     $('r-text').value = text;
     $('r-kopie').onclick = () => { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast('Kopiert'), () => { $('r-text').select(); toast('Bitte markierten Text kopieren'); }); };
   }
