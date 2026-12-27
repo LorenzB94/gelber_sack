@@ -28,7 +28,7 @@ function Read-Sektion($file, $ortsteil) {
     if ($l -match '^\|' -and $l -notmatch '^\|\s*Haus-Nr\.' -and $l -notmatch '^\|\s*-') {
       $c = $l -split '\|'
       $nr = $c[1].Trim()
-      if ($nr) { $cur.haeuser += [ordered]@{ nr = $nr; hh = $c[3].Trim() } }
+      if ($nr) { $cur.haeuser += [ordered]@{ nr = $nr; hh = $c[3].Trim(); hinweis = $(if ($c.Count -gt 9) { $c[9].Trim() } else { "" }) } }
     }
   }
   if (-not $sek.id) { throw "Keine Überschrift '# Sektion ...' in $($file.Name)" }
@@ -48,6 +48,12 @@ New-Item -ItemType Directory -Force $build | Out-Null
 $osmFile = Join-Path $root 'daten\karte\osm.json'
 if (-not (Test-Path $osmFile)) { throw 'Kartendaten fehlen: bitte zuerst tools\karte-laden.ps1 ausführen.' }
 [IO.File]::WriteAllText((Join-Path $build 'osm.js'), 'window.OSM=' + [IO.File]::ReadAllText($osmFile, [Text.Encoding]::UTF8) + ';', $enc)
+$hkFile = Join-Path $root 'daten\karte\hauskoordinaten.json'
+$hk = if (Test-Path $hkFile) { [IO.File]::ReadAllText($hkFile, [Text.Encoding]::UTF8) } else { '[]' }
+[IO.File]::WriteAllText((Join-Path $build 'hk.js'), 'window.HK=' + $hk + ';', $enc)
+$katFile = Join-Path $root 'daten\karte\kataster.json'
+$kat = if (Test-Path $katFile) { [IO.File]::ReadAllText($katFile, [Text.Encoding]::UTF8) } else { 'null' }
+[IO.File]::WriteAllText((Join-Path $build 'kat.js'), 'window.KATASTER=' + $kat + ';', $enc)
 $json = ConvertTo-Json -InputObject $sektionen -Depth 8 -Compress
 $stand = Get-Date -Format 'dd.MM.yyyy'
 [IO.File]::WriteAllText((Join-Path $build 'daten.js'), "window.SEKTIONEN=$json;`nwindow.STAND='$stand';", $enc)
@@ -58,7 +64,7 @@ function Write-Html($name, $modus, $titel) {
 <html lang="de"><head><meta charset="utf-8"><title>$titel</title>
 <link rel="stylesheet" href="../../tools/vorlage/druck.css"></head>
 <body><div id="dokument"></div>
-<script src="osm.js"></script><script src="daten.js"></script>
+<script src="osm.js"></script><script src="hk.js"></script><script src="kat.js"></script><script src="daten.js"></script>
 <script>window.MODUS=$modus;</script>
 <script src="../../tools/vorlage/karte.js"></script>
 </body></html>

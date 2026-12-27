@@ -4,7 +4,7 @@
 
 | Sektion | Straßen | Häuser | Straßen in der Sektion |
 |---|---:|---:|---|
-| [R01 – Zubermoos / Haldenweg](R01-zubermoos-haldenweg.md) | 16 | 201 | Winzler Straße, Zubermoosstraße, Alpirsbacher Straße, Herdweg, Strut, Ziegeleiweg, Oberer Haldenweg, Haldenweg, Fluorner Straße, Reintgasse, Elisenweg, Wieslochweg, Hohrainweg, Reint, Heftenbach, Peterzeller Straße |
-| [R02 – Zuberallmend / Sonnenäcker](R02-zuberallmend-sonnenaecker.md) | 19 | 210 | Silberburg, Kiener, Waldweg, Etzenbühl, Brandsteig, Brandsteigstraße, Zuberallmend, Im Grund, Gartenstraße, Rosenstraße, Götzenäcker, Obere Sonnenäcker, Untere Sonnenäcker, Langäcker, Schmiedgasse, Lindenstraße, Fuchsenstraße, Hausackerstraße, Schulstraße |
-| [R03 – Bacher Straße / Schwanenmoos](R03-bacher-strasse-schwanenmoos.md) | 16 | 172 | Unterer Ziegeleiweg, Rötenbachstraße, Hagenwinkel, Bergweg, Neuwiesgasse, Weihergasse, Kirchgasse, Friedhofweg, Bacher Straße, Hubweg, Mühleweg, Schwanenmoos, Altenberger Straße, Eichbuschweg, Bergsteig, Heidelbeermühle |
-| **Summe** | **51** | **583** | |
+| [R01 – Zubermoosstraße / Haldenweg](R01-zubermoos-haldenweg.md) | 21 | 222 | Winzler Straße, Silberburg, Zubermoosstraße, Strut, Herdweg, Kiener, Ziegeleiweg, Unterer Ziegeleiweg, Wannen, Hagenwinkel, Rötenbachstraße, Bergweg, Neuwiesgasse, Oberer Haldenweg, Haldenweg, Elisenweg, Reintgasse, Wieslochweg, Fluorner Straße, Hohrainweg, Reint |
+| [R02 – Zuberallmend / Sonnenäcker](R02-zuberallmend-sonnenaecker.md) | 17 | 217 | Schulstraße, Zuberallmend, Im Grund, Gartenstraße, Rosenstraße, Schmiedgasse, Hausackerstraße, Fuchsenstraße, Lindenstraße, Brandsteigstraße, Götzenäcker, Obere Sonnenäcker, Untere Sonnenäcker, Langäcker, Brandsteig, Etzenbühl, Waldweg |
+| [R03 – Alpirsbacher Straße / Bach / Schwanenmoos](R03-alpirsbacher-strasse-schwanenmoos.md) | 15 | 176 | Weihergasse, Kirchgasse, Friedhofweg, Alpirsbacher Straße, Peterzeller Straße, Schoren, Heftenbach, Bacher Straße, Mühleweg, Hubweg, Schwanenmoos, Altenberger Straße, Eichbuschweg, Bergsteig, Lochmühle |
+| **Summe** | **53** | **615** | |

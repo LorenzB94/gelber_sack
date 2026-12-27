@@ -13,6 +13,8 @@
   const P = (lon, lat) => [(lon - LON0) * KX, (LAT0 - lat) * KY]; // Meter, y nach unten
 
   // Namen von Wohnplätzen, die in OSM anders heißen
+  // Straßennamen, die in OSM falsch sind ("Riesenbergwerg" gibt es nicht – das ist Riesen)
+  const NAME_FIX = { 'Riesenbergwerg': 'Riesen' };
   const ORT_ALIAS = { 'Neuhaus': 'Neuhaus bei Zollhaus Württemberg', 'Zum Mooshof': 'Mooshof' };
 
   // ---------------------------------------------------------------- OSM aufbereiten
@@ -65,6 +67,8 @@
     return [cx / (3 * a), cy / (3 * a)];
   }
 
+  const KAT = window.KATASTER && window.KATASTER.geb && window.KATASTER.geb.length ? window.KATASTER : null;
+  const verkehr = []; // Straßen-, Weg- und Platzflächen aus dem Kataster
   const roads = [], buildings = [], areas = [], waters = [], places = [], ortsteile = {};
   const addrByKey = new Map(); // "strasse|nr" -> [{pt, bld}]
   const AREA_STYLE = {
@@ -79,10 +83,12 @@
       const rs = runs(e.geometry);
       if (!rs.length) continue;
       if (t.highway && t.highway !== 'proposed' && t.highway !== 'construction') {
-        for (const r of rs) roads.push({ name: t.name || '', cls: t.highway, pts: r, bb: bboxOf(r) });
+        const name = NAME_FIX[t.name] || t.name || '';
+        for (const r of rs) roads.push({ name, cls: t.highway, pts: r, bb: bboxOf(r) });
       } else if (t.building) {
         const r = rs[0];
-        const b = { pts: r, bb: bboxOf(r), id: e.id };
+        if (KAT) { if (t['addr:housenumber']) addAddr(t, polyCentroid(r), null); continue; } // Gebäude kommen aus dem Kataster
+        const b = { pts: r, rings: [r], bb: bboxOf(r), id: e.id, typ: t.building, wohn: /^(house|residential|detached|semidetached_house|terrace|apartments|farm)$/.test(t.building) };
         buildings.push(b);
         if (t['addr:housenumber']) addAddr(t, polyCentroid(r), b);
       } else if (t.waterway) {
@@ -108,6 +114,28 @@
     if (!addrByKey.has(k)) addrByKey.set(k, []);
     addrByKey.get(k).push({ pt, bld });
   }
+  // Amtliches Liegenschaftskataster (ALKIS, LGL-BW): genaue Gebäude mit Funktion und tatsächliche Nutzung
+  if (KAT) {
+    const ringe = r => { const out = []; for (const z of r) { const p = []; for (let i = 0; i + 1 < z.length; i += 2) p.push(P(z[i + 1], z[i])); if (p.length > 2) out.push(p); } return out; };
+    for (const g of KAT.geb) {
+      const rs = ringe(g.r); if (!rs.length) continue;
+      buildings.push({ pts: rs[0], rings: rs, bb: bboxOf([].concat(...rs)), typ: g.f, wohn: /wohn|heim|hotel|pension|herberge/i.test(g.f) });
+    }
+    const NUTZ = { 'Wald': 'wald', 'Gehölz': 'wald', 'Wohnbaufläche': 'wohn', 'Fläche gemischter Nutzung': 'hof', 'Industrie- und Gewerbefläche': 'gewerbe',
+      'Fläche besonderer funktionaler Prägung': 'gewerbe', 'Bahnverkehr': 'gewerbe', 'Halde': 'gewerbe', 'Tagebau/Grube/Steinbruch': 'gewerbe',
+      'Friedhof': 'friedhof', 'Fließgewässer': 'wasser', 'Stehendes Gewässer': 'wasser', 'Unland/Vegetationslose Fläche': 'wiese', 'Flugverkehr': 'wiese',
+      'Straßenverkehr': 'strasse', 'Weg': 'weg', 'Platz': 'platz' };
+    areas.length = 0;
+    for (const n of KAT.nutz) {
+      let st = NUTZ[n.o];
+      if (n.o === 'Landwirtschaft') st = n.u === 'Ackerland' ? 'acker' : 'wiese';
+      if (n.o === 'Sport-, Freizeit- und Erholungsfläche') st = /Sport/.test(n.u) ? 'sport' : 'wiese';
+      if (!st) continue;
+      const rs = ringe(n.r); if (!rs.length) continue;
+      const a = { st, rings: rs, bb: bboxOf([].concat(...rs)) };
+      (st === 'strasse' || st === 'weg' || st === 'platz' ? verkehr : areas).push(a);
+    }
+  }
   // Ortsteile & Gemeindegebiet
   const RINGS_A = ortsteile['Aichhalden'] || [], RINGS_R = ortsteile['Rötenberg'] || [];
   const GEMEINDE = RINGS_A.concat(RINGS_R);
@@ -121,18 +149,63 @@
     }
   }
 
+  // Amtliche Hauskoordinaten (LGL-BW, ALKIS): "Straße|Nr" -> [Punkt]; Zusätze wie /1 fehlen dort
+  const hkByKey = new Map();
+  for (const a of (window.HK || [])) {
+    if (!/^\d{1,4}$/.test(a.nr)) continue; // Gebäude ohne Hausnummer
+    const k = a.str + '|' + a.nr; if (!hkByKey.has(k)) hkByKey.set(k, []);
+    hkByKey.get(k).push(P(a.lon, a.lat));
+  }
+  function inGebaeude(pt) { for (const b of buildings) if (pt[0] >= b.bb[0] && pt[0] <= b.bb[2] && pt[1] >= b.bb[1] && pt[1] <= b.bb[3] && inRings(pt, [b.pts])) return b; return null; }
+  // Gebäude, die schon einen Adresspunkt enthalten
+  const mitAdresse = new Set();
+  for (const l of hkByKey.values()) for (const pt of l) { const b = inGebaeude(pt); if (b) mitAdresse.add(b); }
+  for (const l of addrByKey.values()) for (const a of l) if (a.bld) mitAdresse.add(a.bld);
+  function gebaeudeAn(pt) { // Gebäude, in dem der Punkt liegt – sonst das nächste in 8 m – sonst ein Wohnhaus ohne eigene Adresse in 25 m
+    const inn = inGebaeude(pt); if (inn) return inn;
+    let best = null, bd = 8, bestW = null, bdW = 25;
+    for (const b of buildings) {
+      if (pt[0] < b.bb[0] - 25 || pt[0] > b.bb[2] + 25 || pt[1] < b.bb[1] - 25 || pt[1] > b.bb[3] + 25) continue;
+      for (let i = 1; i < b.pts.length; i++) {
+        const a = b.pts[i - 1], c = b.pts[i], dx = c[0] - a[0], dy = c[1] - a[1], l2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / l2));
+        const d = Math.hypot(pt[0] - a[0] - t * dx, pt[1] - a[1] - t * dy);
+        if (d < bd) { bd = d; best = b; }
+        if (b.wohn && !mitAdresse.has(b) && d < bdW) { bdW = d; bestW = b; }
+      }
+    }
+    return best && (best.wohn || !bestW) ? best : (bestW || best);
+  }
+  const basisNr = nr => nr.replace(/^(\d+).*$/, '$1');
+
   // ---------------------------------------------------------------- Sektionen auflösen
   for (const s of SEK) {
     s.roads = []; s.addr = []; s.places = []; s.bldSet = new Set();
     s.strassen.forEach((st, i) => {
       st.idx = i + 1; st.roads = []; st.addr = []; st.place = null;
       for (const r of roads) if (r.name === st.name && inGemeinde(r.pts[Math.floor(r.pts.length / 2)])) st.roads.push(r);
+      const hkFrei = new Map(); // amtliche Punkte je Grundnummer, die noch keinem Listeneintrag zugeordnet sind
       for (const h of st.haeuser) {
-        const l = addrByKey.get(st.name + '|' + h.nr); if (!l) continue;
-        const a = l.find(x => inGemeinde(x.pt)); if (!a) continue;
-        st.addr.push({ nr: h.nr, pt: a.bld ? polyCentroid(a.bld.pts) : a.pt, bld: a.bld });
+        const k = st.name + '|' + basisNr(h.nr);
+        if (!hkFrei.has(k)) hkFrei.set(k, (hkByKey.get(k) || []).map(pt => ({ pt, bld: gebaeudeAn(pt) })));
+      }
+      for (const h of st.haeuser) {
+        const frei = hkFrei.get(st.name + '|' + basisNr(h.nr));
+        const l = addrByKey.get(st.name + '|' + h.nr);
+        let a = l ? l.find(x => inGemeinde(x.pt)) : null;
+        if (a) { // OSM-Adresse; den passenden amtlichen Punkt als verbraucht markieren
+          const j = frei.findIndex(f => (a.bld && f.bld === a.bld) || Math.hypot(f.pt[0] - a.pt[0], f.pt[1] - a.pt[1]) < 15);
+          if (j >= 0) { if (!a.bld) a = { pt: a.pt, bld: frei[j].bld }; frei.splice(j, 1); }
+        } else if (frei.length) { // nur amtlich bekannt
+          const j = Math.max(0, frei.findIndex(f => f.bld && !s.bldSet.has(f.bld)));
+          a = frei.splice(j, 1)[0];
+        }
+        if (!a) continue;
+        st.addr.push({ nr: h.nr, pt: a.bld ? polyCentroid(a.bld.pts) : a.pt, bld: a.bld, pruefen: /prüfen/.test(h.hinweis || '') });
         if (a.bld) s.bldSet.add(a.bld);
       }
+      // übrige amtliche Punkte (z. B. weitere Gebäude mit gleicher Nummer) trotzdem gelb markieren
+      for (const frei of hkFrei.values()) for (const f of frei) if (f.bld) s.bldSet.add(f.bld);
       if (!st.roads.length && !st.addr.length) {
         const pn = ORT_ALIAS[st.name] || st.name;
         const pl = places.find(p => p.name === pn && inGemeinde(p.pt)) || places.find(p => p.name === pn);
@@ -158,6 +231,23 @@
     s.roads = []; s.strassen.forEach(st => s.roads.push(...st.hl));
     s.roadsHaus = []; s.strassen.forEach(st => { if (!st.ohneHaeuser) s.roadsHaus.push(...st.hl); });
     s.anzahlHaeuser = s.strassen.reduce((n, st) => n + st.haeuser.length, 0);
+  }
+  // Wohnhäuser laut Kataster ohne eigene Hausnummer (Hinterhaus, Einliegerwohnung …):
+  // der nächsten Hausnummer in max. 40 m zuordnen, auf der Karte rosa umranden und in der Liste erwähnen
+  {
+    const gelb = new Set(); SEK.forEach(s => s.bldSet.forEach(b => gelb.add(b)));
+    SEK.forEach(s => { s.wohnOhneNr = new Set(); s.strassen.forEach(st => { st.wohnOhneNr = []; }); });
+    for (const b of buildings) {
+      if (!b.wohn || gelb.has(b)) continue;
+      const c = polyCentroid(b.pts); if (!inGemeinde(c)) continue;
+      let best = null, bd = 40;
+      for (const s of SEK) for (const st of s.strassen) for (const a of st.addr) {
+        const d = Math.hypot(a.pt[0] - c[0], a.pt[1] - c[1]); if (d < bd) { bd = d; best = { s, st, a }; }
+      }
+      if (!best) continue;
+      best.s.wohnOhneNr.add(b);
+      if (!best.st.wohnOhneNr.includes(best.a.nr)) best.st.wohnOhneNr.push(best.a.nr);
+    }
   }
   function nahAnHaeusern(rs, hs, d) {
     const out = [];
@@ -194,6 +284,7 @@
   const ROAD_W = { motorway: 2.0, trunk: 2.0, primary: 1.9, secondary: 1.8, tertiary: 1.6, primary_link: 1.2, secondary_link: 1.2,
     residential: 1.35, unclassified: 1.35, living_street: 1.2, pedestrian: 1.0, service: 0.7, track: 0.45, path: 0.3, footway: 0.3, cycleway: 0.3, steps: 0.3, bridleway: 0.3 };
   const MINOR = new Set(['track', 'path', 'footway', 'cycleway', 'steps', 'bridleway']);
+  const FUSSWEG = new Set(['path', 'footway', 'cycleway', 'steps', 'pedestrian']), FELDWEG = new Set(['track', 'bridleway']);
   const AREA_FILL = { wald: '#dde3d9', wiese: '#ebeee6', acker: '#f1f0ea', hof: '#ebe8e2', wohn: '#e9e7e3', gewerbe: '#e5e3e0',
     friedhof: '#dfe4dd', wasser: '#cfdde8', sport: '#e4eadf' };
 
@@ -236,18 +327,35 @@
       el('path', { d: byFill.get(st), fill: AREA_FILL[st], 'fill-rule': 'evenodd' }, gA);
     // Gewässer
     gruppe(waters.filter(wv => hit(wv.bb, view)).map(wv => ({ pts: wv.pts, w: u(wv.cls === 'river' ? 1.2 : 0.45) })), { fill: 'none', stroke: '#b9cddd', 'stroke-linecap': 'round' }, root);
-    // Gebäude (alle)
+    // Großer Maßstab (Detailkarten, dichte Sektionen): echte Straßen- und Wegeflächen aus dem Kataster
+    const genau = KAT && s < 4.5;
+    if (genau) {
+      const flaeche = (st, attrs) => {
+        let d = '';
+        for (const a of verkehr) if (a.st === st && hit(a.bb, view)) d += a.rings.map(r => S(clipPoly(r, view))).filter(r => r.length > 2).map(r => dLine(r) + 'Z').join('');
+        if (d) el('path', Object.assign({ d, 'fill-rule': 'evenodd', 'stroke-linejoin': 'round' }, attrs), root);
+      };
+      flaeche('weg', { fill: '#f6f1e7', stroke: '#d9d0bf', 'stroke-width': u(0.1) });
+      flaeche('platz', { fill: '#fbfaf7', stroke: '#c9c3b8', 'stroke-width': u(0.1) });
+      flaeche('strasse', { fill: '#ffffff', stroke: '#b3aea6', 'stroke-width': u(0.18) });
+    }
+    // Gebäude (alle): Wohnhäuser dunkler als Garagen, Scheunen usw.
     const hl = new Set(); opt.sektionen.forEach(sk => sk.bldSet.forEach(b => hl.add(b)));
-    let dB = '';
-    for (const b of buildings) if (!hl.has(b) && hit(b.bb, view)) dB += dLine(S(b.pts)) + 'Z';
-    el('path', { d: dB, fill: '#d5d1ca', stroke: '#c2bdb5', 'stroke-width': u(0.08) }, root);
-    // Straßen (alle) – Wege gestrichelt, Straßen mit Rand
+    if (!opt.uebersicht) opt.sektionen.forEach(sk => sk.wohnOhneNr.forEach(b => hl.add(b)));
+    let dW = '', dN = '';
+    for (const b of buildings) if (!hl.has(b) && hit(b.bb, view)) { const d = b.rings.map(r => dLine(S(r)) + 'Z').join(''); if (b.wohn || !KAT) dW += d; else dN += d; }
+    el('path', { d: dN, fill: '#e2dfd9', stroke: '#cfcac2', 'stroke-width': u(0.08), 'fill-rule': 'evenodd' }, root);
+    el('path', { d: dW, fill: '#cfcac2', stroke: '#b9b3aa', 'stroke-width': u(0.08), 'fill-rule': 'evenodd' }, root);
+    // Straßen (alle): Fußwege gepunktet, Feld-/Waldwege gestrichelt, Straßen mit Rand
     const vis = roads.filter(r => hit(r.bb, view));
     const gR = el('g', { fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, root);
-    gruppe(vis.filter(r => MINOR.has(r.cls)).map(r => ({ pts: r.pts, w: u(ROAD_W[r.cls] || 0.3) })), { stroke: '#bdb8af', 'stroke-dasharray': `${u(1)} ${u(0.7)}` }, gR);
+    gruppe(vis.filter(r => FELDWEG.has(r.cls)).map(r => ({ pts: r.pts, w: u(0.4) })), { stroke: '#a9a296', 'stroke-dasharray': `${u(1.4)} ${u(0.8)}`, 'stroke-linecap': 'butt' }, gR);
+    gruppe(vis.filter(r => FUSSWEG.has(r.cls)).map(r => ({ pts: r.pts, w: u(0.35) })), { stroke: s < 8 ? '#b4552d' : '#c2b9ab', 'stroke-dasharray': `${u(0.05)} ${u(0.6)}` }, gR);
     const major = vis.filter(r => !MINOR.has(r.cls)).sort((a, b) => (ROAD_W[a.cls] || 1) - (ROAD_W[b.cls] || 1));
-    gruppe(major.map(r => ({ pts: r.pts, w: u((ROAD_W[r.cls] || 1) + 0.45) })), { stroke: '#b3aea6' }, gR);
-    gruppe(major.map(r => ({ pts: r.pts, w: u(ROAD_W[r.cls] || 1) })), { stroke: '#ffffff' }, gR);
+    if (!genau) {
+      gruppe(major.map(r => ({ pts: r.pts, w: u((ROAD_W[r.cls] || 1) + 0.45) })), { stroke: '#b3aea6' }, gR);
+      gruppe(major.map(r => ({ pts: r.pts, w: u(ROAD_W[r.cls] || 1) })), { stroke: '#ffffff' }, gR);
+    }
 
     // Schleier: Umgebung ausgrauen, Sektion bleibt klar
     // (reine Vektorgrafik: eine getönte Zone unter der Sektion, Umgebung bleibt grau)
@@ -271,8 +379,10 @@
       for (const r of (opt.uebersicht ? sk.roadsHaus : sk.roads)) el('path', { d: dLine(r.pts), stroke: opt.uebersicht ? '#ffffff' : '#2b2b2b', 'stroke-width': u(Math.max(ROAD_W[r.cls] || 1, opt.uebersicht ? 1.2 : 1.6) + (opt.uebersicht ? 0.9 : 0.7)) }, gS);
       for (const r of (opt.uebersicht ? sk.roadsHaus : sk.roads)) el('path', { d: dLine(r.pts), stroke: col.strasse, 'stroke-width': u(Math.max(ROAD_W[r.cls] || 1, opt.uebersicht ? 1.2 : 1.6)) }, gS);
       let dH = '';
-      sk.bldSet.forEach(b => { dH += dLine(b.pts) + 'Z'; });
+      sk.bldSet.forEach(b => { dH += b.rings.map(r => dLine(r) + 'Z').join(''); });
       el('path', { d: dH, fill: col.haus, stroke: col.hausRand, 'stroke-width': u(0.15) }, root);
+      if (!opt.uebersicht) { let dO = ''; sk.wohnOhneNr.forEach(b => { dO += b.rings.map(r => dLine(r) + 'Z').join(''); });
+        if (dO) el('path', { d: dO, fill: '#fff3c4', stroke: '#d6336c', 'stroke-width': u(0.35), 'stroke-dasharray': `${u(0.8)} ${u(0.4)}` }, root); }
       if (opt.uebersicht) for (const a of sk.addr) el('circle', { cx: a.pt[0], cy: a.pt[1], r: u(0.75), fill: col.strasse, stroke: '#ffffff', 'stroke-width': u(0.2) }, root);
       else for (const a of sk.addr) if (!a.bld) el('circle', { cx: a.pt[0], cy: a.pt[1], r: u(0.9), fill: col.haus, stroke: col.hausRand, 'stroke-width': u(0.15) }, root);
       for (const p of sk.places) el('circle', { cx: p.pt[0], cy: p.pt[1], r: u(1.6), fill: col.strasse, stroke: '#2b2b2b', 'stroke-width': u(0.35) }, root);
@@ -282,7 +392,7 @@
     const gL = el('g', { 'font-family': 'Segoe UI, Arial, sans-serif' }, root);
     const inView = p => p[0] > x0 && p[0] < x1 && p[1] > y0 && p[1] < y1;
     const sekNamen = new Set(); opt.sektionen.forEach(sk => sk.strassen.forEach(st => sekNamen.add(st.name)));
-    const belegt = [[x1 - u(16), y0, x1, y0 + u(16)], [x0, y1 - u(13), x0 + u(48), y1], [x1 - u(72), y1 - u(5), x1, y1]];
+    const belegt = [[x1 - u(16), y0, x1, y0 + u(16)], [x0, y1 - u(13), x0 + u(48), y1], [x1 - u(125), y1 - u(5), x1, y1]];
     const dropped = [];
     const frei = b => !belegt.some(o => !(b[2] < o[0] || b[0] > o[2] || b[3] < o[1] || b[1] > o[3]));
     const boxOf = (n, pad) => { const r = n.getBBox(); pad = pad || 0; return [r.x - pad, r.y - pad, r.x + r.width + pad, r.y + r.height + pad]; };
@@ -371,7 +481,7 @@
     el('rect', { x: bx + len / 2, y: by - u(1), width: len / 2, height: u(1.2), fill: '#ffffff', stroke: '#2b2b2b', 'stroke-width': u(0.2) }, gD);
     const lt = el('text', { x: bx, y: by - u(2), 'font-size': u(2.2), fill: '#2b2b2b' }, gD); lt.textContent = len >= 1000 ? (len / 1000) + ' km' : len + ' m';
     const at = el('text', { x: x1 - u(2), y: y1 - u(1.8), 'font-size': u(1.8), 'text-anchor': 'end', fill: '#7d786f' }, gD);
-    at.textContent = 'Kartendaten © OpenStreetMap-Mitwirkende (ODbL)';
+    at.textContent = 'Kartendaten © OpenStreetMap-Mitwirkende (ODbL) · Hauskoordinaten © LGL-BW (2026) dl-de/by-2-0';
     el('rect', { x: x0, y: y0, width: w, height: h, fill: 'none', stroke: '#9a958c', 'stroke-width': u(0.3) }, svg);
 
     // Beschriftungs-Helfer --------------------------------------------------
@@ -558,7 +668,7 @@
     const total = SEK.reduce((n, s) => n + s.anzahlHaeuser, 0), str = SEK.reduce((n, s) => n + s.strassen.length, 0);
     h('div', 'deck-band', `<div class="deck-sack"></div><div><div class="deck-titel">Gelbe Säcke austragen</div>
       <div class="deck-sub">Gemeinde Aichhalden · Ortsteile Aichhalden und Rötenberg</div>
-      <div class="deck-stand">Stand ${esc(window.STAND)} · Hausnummern aus OpenStreetMap und alten Vereinslisten – ohne Gewähr auf Vollständigkeit</div></div>`, p);
+      <div class="deck-stand">Stand ${esc(window.STAND)} · Hausnummern: amtliche Hauskoordinaten (LGL-BW), OpenStreetMap und alte Vereinslisten</div></div>`, p);
     h('div', 'deck-zahlen', `<div><b>${SEK.length}</b><span>Sektionen</span></div><div><b>${str}</b><span>Straßen</span></div><div><b>${total}</b><span>Häuser</span></div>`, p);
     h('h2', '', 'So funktioniert’s', p);
     h('ol', 'anleitung', `<li><b>Sektion übernehmen.</b> Jede Sektion ist ein Gebiet mit benachbarten Straßen. Tragt euch in der Tabelle unten ein.</li>
@@ -596,16 +706,17 @@
     return [q(xs, 0.12) - 120, q(ys, 0.12) - 120, q(xs, 0.88) + 120, q(ys, 0.88) + 120];
   }
   // Ausschnitte für Detailkarten: dort, wo Hausnummern keinen Platz hatten
-  function detailFenster(pts, W, H) {
+  function detailFenster(pts, W, H, alle) { // alle = alle Häuser der Sektion (Dichteprüfung)
     const sd = 2.6, wM = W * sd, hM = H * sd, out = [];
     let rest = pts.slice();
-    while (rest.length && out.length < 4) {
+    // nur für dichte Ortslagen: ein Ausschnitt lohnt sich erst ab 10 Häusern ohne Platz für die Nummer
+    while (rest.length && out.length < 3) {
       let best = null, bestN = -1;
       for (const p of rest) {
         const n = rest.filter(q => Math.abs(q[0] - p[0]) < wM / 2 && Math.abs(q[1] - p[1]) < hM / 2).length;
         if (n > bestN) { bestN = n; best = p; }
       }
-      if (bestN < 3 && out.length) break;
+      if (bestN < 10) break;
       const inWin = rest.filter(q => Math.abs(q[0] - best[0]) < wM / 2 && Math.abs(q[1] - best[1]) < hM / 2);
       const bb = bboxOf(inWin);
       const cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2;
@@ -613,7 +724,8 @@
       w = Math.min(w, wM);
       const hh = w * H / W;
       const f = [cx - w / 2, cy - hh / 2, cx + w / 2, cy + hh / 2];
-      out.push(f);
+      // Außenbereich (wenige Häuser im Ausschnitt): keine Detailkarte nötig
+      if (alle.filter(q => q[0] > f[0] && q[0] < f[2] && q[1] > f[1] && q[1] < f[3]).length >= 25) out.push(f);
       rest = rest.filter(q => !(q[0] > f[0] && q[0] < f[2] && q[1] > f[1] && q[1] < f[3]));
     }
     return out;
@@ -633,7 +745,7 @@
     h('header', 'kopf', `<div class="kopf-links"><span class="badge gross">${sk.id}</span><div><div class="titel">${esc(sk.titel)}</div>
       <div class="sub">Ortsteil ${esc(ot(sk))} · ${sk.strassen.length} Straßen · ${sk.anzahlHaeuser} Häuser</div></div></div>
       <div class="teambox"><div class="team-label">Verantwortlich / Team</div>${teamFeld(sk)}</div>`, p);
-    const legH = Math.max(24, Math.ceil(sk.strassen.length / 2) * 5.2 + 4);
+    const legH = Math.max(41, Math.ceil(sk.strassen.length / 2) * 5.2 + 4);
     const kartenH = Math.min(226, 271 - 25 - 3 - legH - 2);
     const box = h('div', 'kartenrahmen', null, p);
     let k = null;
@@ -644,13 +756,17 @@
     h('div', 'legende', `<div class="leg-symbole">
         <div><svg width="12mm" height="4mm"><line x1="1mm" y1="2mm" x2="11mm" y2="2mm" stroke="#2b2b2b" stroke-width="2.6mm" stroke-linecap="round"/><line x1="1mm" y1="2mm" x2="11mm" y2="2mm" stroke="#ffcc00" stroke-width="1.8mm" stroke-linecap="round"/></svg> Straße der Sektion</div>
         <div><svg width="12mm" height="4mm"><rect x="3mm" y="0.4mm" width="6mm" height="3.2mm" fill="#ffe066" stroke="#a07c00" stroke-width="0.3mm"/></svg> Haus zum Beliefern</div>
-        <div><svg width="12mm" height="4mm"><rect x="3mm" y="0.4mm" width="6mm" height="3.2mm" fill="#d5d1ca" stroke="#c2bdb5" stroke-width="0.3mm"/></svg> andere Gebäude</div>
+        <div><svg width="12mm" height="4mm"><rect x="3mm" y="0.4mm" width="6mm" height="3.2mm" fill="#fff3c4" stroke="#d6336c" stroke-width="0.35mm" stroke-dasharray="0.8mm 0.4mm"/></svg> Wohnhaus ohne Nr. – prüfen</div>
+        <div><svg width="12mm" height="4mm"><rect x="3mm" y="0.4mm" width="6mm" height="3.2mm" fill="#cfcac2" stroke="#b9b3aa" stroke-width="0.3mm"/></svg> anderes Wohnhaus</div>
+        <div><svg width="12mm" height="4mm"><rect x="3mm" y="0.4mm" width="6mm" height="3.2mm" fill="#e2dfd9" stroke="#cfcac2" stroke-width="0.3mm"/></svg> Garage, Scheune u. a.</div>
+        <div><svg width="12mm" height="4mm"><line x1="1mm" y1="2mm" x2="11mm" y2="2mm" stroke="#b4552d" stroke-width="0.45mm" stroke-dasharray="0.05mm 0.9mm" stroke-linecap="round"/></svg> Fußweg</div>
+        <div><svg width="12mm" height="4mm"><line x1="1mm" y1="2mm" x2="11mm" y2="2mm" stroke="#a9a296" stroke-width="0.5mm" stroke-dasharray="1.6mm 0.9mm"/></svg> Feld-/Waldweg</div>
         <div><svg width="12mm" height="4mm"><circle cx="6mm" cy="2mm" r="1.5mm" fill="#ffcc00" stroke="#2b2b2b" stroke-width="0.35mm"/></svg> Wohnplatz ohne Hausnummer</div>
       </div><div class="leg-strassen">${li}</div>`, p);
 
     // Detailkarten für dichte Bereiche
     if (k && k.dropped.length >= 4) {
-      const fenster = detailFenster(k.dropped.map(a => a.pt), 186, 238);
+      const fenster = detailFenster(k.dropped.map(a => a.pt), 186, 238, sk.addr.map(a => a.pt));
       fenster.forEach((f, i) => k.rahmen(f, fenster.length > 1 ? `Detail ${i + 1}` : 'Detail'));
       fenster.forEach((f, i) => detailSeite(sk, f, i, fenster.length));
     }
@@ -659,15 +775,16 @@
     const l = h('section', 'liste', null, doc);
     h('header', 'listenkopf', `<span class="badge">${sk.id}</span><div class="titel">${esc(sk.titel)} – Hausnummern zum Abhaken</div>
       <div class="teambox klein-team"><span class="team-label">Team</span>${teamFeld(sk)}</div>`, l);
-    h('div', 'hinweis', '☐ ankreuzen, wenn eingeworfen · <b>Hh.</b> = Anzahl Haushalte (Rollen) · leere Felder: fehlende Häuser eintragen', l);
+    h('div', 'hinweis', '☐ ankreuzen, wenn eingeworfen · <b>Hh.</b> = Anzahl Haushalte (Rollen) · <span class="pr">?</span> = Hausnummer unsicher, bitte vor Ort prüfen · leere Felder: fehlende Häuser eintragen', l);
     for (const st of sk.strassen) {
       const b = h('div', 'strasse' + (st.haeuser.length > 40 ? ' lang' : ''), null, l);
       h('div', 'str-kopf', `<span class="nr">${st.idx}</span><span class="name">${esc(st.name)}</span><span class="anz">${st.haeuser.length ? st.haeuser.length + ' Häuser' : 'Hausnummern unbekannt – bitte eintragen'}</span>`, b);
       if (st.bemerkung) h('div', 'str-bem', esc(st.bemerkung), b);
+      if (st.wohnOhneNr && st.wohnOhneNr.length) h('div', 'str-bem ohne-nr', `Wohngebäude ohne eigene Hausnummer bei Nr. ${st.wohnOhneNr.map(esc).join(', ')} (Karte: rosa umrandet) – prüfen, ob dort ein eigener Haushalt wohnt.`, b);
       let tiles = '';
       for (const hs of st.haeuser) {
         const hh = parseInt(hs.hh, 10);
-        tiles += `<div class="haus"><span class="box"></span><span class="hnr">${esc(hs.nr)}</span>${hh > 1 ? `<span class="hh">${hh} Hh.</span>` : ''}</div>`;
+        tiles += `<div class="haus${/prüfen/.test(hs.hinweis || '') ? ' pruefen' : ''}"><span class="box"></span><span class="hnr">${esc(hs.nr)}</span>${/prüfen/.test(hs.hinweis || '') ? '<span class="pr" title="vor Ort prüfen">?</span>' : ''}${hh > 1 ? `<span class="hh">${hh} Hh.</span>` : ''}</div>`;
       }
       const leer = st.haeuser.length ? 3 : 8;
       for (let i = 0; i < leer; i++) tiles += '<div class="haus leer"><span class="box"></span><span class="linie"></span></div>';
@@ -688,5 +805,6 @@
   } else {
     SEK.filter(s => s.id === MODUS.id).forEach(sektion);
   }
+  window.KARTE_INTERN = { buildings, addrByKey, hkByKey, roads, inGemeinde, polyCentroid, inRings, RINGS_A, RINGS_R }; // für Prüfskripte
   document.body.setAttribute('data-fertig', '1');
 })();

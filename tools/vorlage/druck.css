@@ -81,6 +81,7 @@ table.sektionen .klein { font-size: 6.6pt; line-height: 1.25; }
 .haus .box { width: 3.8mm; height: 3.8mm; border: 0.35mm solid #1d1d1d; border-radius: 0.6mm; flex: none; background: #fff; }
 .haus .hnr { font-size: 11pt; font-weight: 700; white-space: nowrap; }
 .haus .hh { font-size: 6.5pt; font-weight: 700; background: #ffcc00; border-radius: 0.8mm; padding: 0 0.8mm; margin-left: auto; white-space: nowrap; }
+.pr { display: inline-block; font-size: 6.5pt; font-weight: 800; color: #fff; background: #d6336c; border-radius: 50%; width: 3.2mm; height: 3.2mm; line-height: 3.2mm; text-align: center; margin-left: 0.8mm; }
 .haus.leer { border-style: dashed; }
 .haus .linie { flex: 1; border-bottom: 0.25mm dotted #8a857c; height: 4mm; }
 .notizen { margin-top: 4mm; border: 0.3mm solid #cfcac1; border-radius: 2mm; padding: 2mm 3mm; break-inside: avoid; }
@@ -94,3 +95,4 @@ table.sektionen .klein { font-size: 6.6pt; line-height: 1.25; }
 }
 .badge.detail { font-size: 11pt; vertical-align: middle; margin-left: 2mm; min-width: 0; }
 .deck-stand { font-size: 8pt; margin-top: 2mm; color: #4a3d00; }
+.str-bem.ohne-nr { color: #b02a5b; }
