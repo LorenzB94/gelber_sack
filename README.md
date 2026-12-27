@@ -45,12 +45,27 @@ Die App liegt in `app/` und läuft unter <https://lorenzb94.github.io/gelber_sac
 
 - **Übersicht:** alle Sektionen mit Team, erledigten Häusern, Rollen und letzter Aktivität. Das Team wird direkt bei der Sektion ausgewählt.
 - **Dieses Handy:** Hier stellt jeder sein Team ein. Dann steht an jedem Haken, wer ihn gesetzt hat, und die App warnt in Sektionen eines anderen Teams.
-- **Karte:** Haus antippen, mit − und + die Anzahl Rollen einstellen, „eingeworfen“ drücken. ◎ zeigt den eigenen Standort, ⤢ die ganze Sektion.
+- **Karte:** Haus antippen, mit − und + die Anzahl Rollen einstellen, „eingeworfen“ drücken. ◎ springt zum eigenen Standort und folgt ihm, ⤢ zeigt die ganze Sektion. „Mit dem Auto“ und „Zu Fuß“ starten die Navigation.
 - **Liste:** Kästchen antippen hakt mit 1 Rolle ab (oder mit der Zahl *Haushalte* aus der Liste). Hausnummer antippen öffnet das Haus auf der Karte, dort lässt sich die Anzahl ändern.
-- **Menü ⋯ in der Übersicht:** Teams anlegen, Link verschicken, neue Austragung starten (setzt alle Häuser auf offen).
+- **Menü ⋯ in der Übersicht:** Teams anlegen, Link verschicken, Anleitung, Chef-Bereich.
+- **Anleitung mit Bildern:** `app/anleitung.html`, zum Drucken `docs/Anleitung.pdf`.
 - **Ohne Netz** läuft die App weiter und sendet die Haken später. Bereits angesehene Kartenausschnitte bleiben gespeichert.
 
 **Daten aktualisieren:** `PDF erzeugen.bat` schreibt auch `app/daten.json` neu. Danach committen und pushen.
+
+### Chef-Bereich (Master-Passwort)
+
+Menü ⋯ → **Chef-Bereich**. Das Passwort steht in `zugang/master-passwort.txt`.
+
+- **Auswertung:** Häuser, erledigt, offen, Rollen (und Säcke, wenn „Säcke je Rolle“ eingetragen ist) je Sektion und Straße. Zum Drucken oder als Excel-Datei (CSV), auch für archivierte Jahre.
+- **Letzte Änderungen:** einzelne Änderungen oder alles ab einem Zeitpunkt zurücknehmen.
+- **Sicherungen:** entstehen automatisch vor jedem Eingriff und lassen sich wiederherstellen.
+- **Zurücksetzen:** eine Sektion oder alles.
+- **Neues Jahr starten:** legt das laufende Jahr unveränderlich ins Archiv und beginnt leer.
+
+Neues Passwort: `tools\regeln-erzeugen.ps1 -NeuesPasswort`, danach die Regeln in Firebase neu veröffentlichen (Schritt 3 unten).
+
+Aufbau und Schnittstellen: `docs/architektur.html` oder `docs/Architektur.pdf`.
 
 ### Gemeinsamer Stand (Datenbank)
 
@@ -62,7 +77,7 @@ Damit alle Handys denselben Stand sehen, braucht die App eine Firebase Realtime 
 4. Reiter **Daten**: die Adresse (`https://….firebasedatabase.app`) kopieren und in `app/config.js` eintragen. Danach committen und pushen.
 5. Den Link aus `zugang/link-fuer-teams.txt` an die Teams schicken.
 
-Der Ordner `zugang/` wird nicht versioniert, weil das Repo öffentlich ist. Wer den Link hat, kann den Stand sehen und ändern. Ein neuer Code wird in den Regeln und in der Linkdatei ersetzt und beginnt mit leerem Stand und ohne Teams.
+Der Ordner `zugang/` wird nicht versioniert, weil das Repo öffentlich ist. Wer den Link hat, kann den Stand sehen und Häuser abhaken. Ein neuer Code wird in der Linkdatei eingetragen, danach `tools\regeln-erzeugen.ps1` ausführen und die Regeln veröffentlichen. Er beginnt mit leerem Stand und ohne Teams.
 
 ## Listen pflegen
 
@@ -102,10 +117,14 @@ gelber_sack/
 ├── app/                   Handy-App (statische Web-App, Inhalt hochladen)
 │   ├── index.html, app.js, app.css, sw.js, Icons
 │   ├── stand.js           gemeinsamer Stand (Teams, Haken, Rollen)
+│   ├── chef.js            Chef-Bereich (Auswertung, Rückgängig, neues Jahr)
+│   ├── anleitung.html     Anleitung mit Bildern (bilder/)
 │   ├── config.js          Adresse der Datenbank
 │   ├── daten.json         Sektionen, Straßen, Häuser (von pdf-erzeugen.ps1 erzeugt)
 │   └── lib/               Leaflet 1.9.4 (Kartenbibliothek, BSD-Lizenz)
+├── docs/                  Architektur und Anleitung (PDF)
 ├── tools/
+│   ├── regeln-erzeugen.ps1  Datenbank-Regeln und Master-Passwort
 │   ├── pdf-erzeugen.ps1   PDF-Generator (schreibt auch app/daten.json)
 │   ├── karte-laden.ps1    OpenStreetMap-Daten neu laden
 │   ├── hauskoordinaten-laden.ps1   amtliche Hauskoordinaten neu laden

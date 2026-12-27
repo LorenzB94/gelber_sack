@@ -1,6 +1,7 @@
 /* Gelbe Säcke austragen – Handy-App
  * Daten: daten.json (wird von tools/pdf-erzeugen.ps1 aus den Sektionsdokumenten erzeugt)
  * Fortschritt, Teams und Rollen: stand.js (gemeinsame Datenbank, siehe config.js)
+ * Chef-Bereich mit Master-Passwort: chef.js
  */
 (function () {
   'use strict';
@@ -8,7 +9,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const GELB = '#ffcc00', GRUEN = '#1f9d55', MAX_ROLLEN = 30;
 
-  let DATEN = null, SEK = null, karte = null, schicht = null, standort = null, standortWatch = null;
+  let DATEN = null, SEK = null, karte = null, schicht = null;
   const haeuserAufKarte = new Map(); // key -> { form, h, st }
   const gezeigt = new Map();         // key -> zuletzt dargestellter Eintrag, damit nur Geändertes neu gezeichnet wird
   let blatt = null;                  // { st, h, rollen } des offenen Haus-Fensters
@@ -21,20 +22,30 @@
   const sekStand = id => Stand.hole(sekPfad(id)) || {};
   const eintrag = k => (sekStand(SEK.id).haus || {})[k];
   const istErledigt = k => !!eintrag(k);
-  const haushalte = h => Math.max(1, parseInt(h.hh, 10) || 1);
+  const haushalte = h => Math.min(MAX_ROLLEN, Math.max(1, parseInt(h.hh, 10) || 1));
   const rollenText = n => n === 1 ? '1 Rolle' : `${n} Rollen`;
 
   function teams() {
     const t = Stand.hole('teams') || {};
-    return Object.keys(t).map(id => ({ id, name: t[id].name })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    return Object.keys(t).filter(id => !t[id].weg).map(id => ({ id, name: t[id].name })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
   }
   const teamName = id => id ? ((Stand.hole('teams') || {})[id] || {}).name || '' : '';
   const teamDerSektion = sek => teamName(sekStand(sek.id).team) || sek.team || '';
   const ICH = 'gelbesaecke:ich';
-  function ich() { try { const id = localStorage.getItem(ICH) || ''; return teamName(id) ? id : ''; } catch (e) { return ''; } }
+  function ich() { try { const id = localStorage.getItem(ICH) || ''; return teams().some(t => t.id === id) ? id : ''; } catch (e) { return ''; } }
   function setzeIch(id) { try { localStorage.setItem(ICH, id); } catch (e) { /* egal */ } }
 
   function aendere(a) { if (!Stand.schreibe(a)) toast('Speichern auf diesem Gerät nicht möglich'); }
+  /** Wert unter stand/<Jahr>/<pfad> ändern und im Protokoll festhalten, damit der Chef es rückgängig machen kann */
+  function aendereStand(pfad, wert) {
+    const voll = `stand/${runde().id}/${pfad}`, alt = Stand.hole(voll), a = { [voll]: wert == null ? null : wert };
+    if (Stand.gemeinsam) {
+      const e = { t: Date.now(), p: pfad, v: ich() }; if (alt != null) e.a = alt; if (wert != null) e.n = wert;
+      a[`/protokoll/${Stand.code}/${runde().id}/${neueId('')}`] = e;
+    }
+    aendere(a);
+  }
+  const setzeTeam = (id, team) => aendereStand(`${id}/team`, team || null);
 
   function zaehle(sek) {
     const s = sekStand(sek.id), haus = s.haus || {};
@@ -60,7 +71,8 @@
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(async d => {
       DATEN = d;
-      Stand.start(aktualisiere, zeigeZugang);
+      Chef.start({ $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, sektionen: DATEN.sektionen });
+      Stand.start(aktualisiere, zeigeZugang, n => toast(`${n === 1 ? 'Eine Änderung wurde' : n + ' Änderungen wurden'} nicht übernommen – diese Austragung ist schon abgeschlossen`, 8000));
       const t = hashTeile();
       if (t.code && Stand.gemeinsam) {
         const erg = t.code === Stand.code ? 'ok' : await Stand.setzeCode(t.code);
@@ -92,13 +104,13 @@
   function route() {
     if (!DATEN) return;
     if (!Stand.bereit) { zeigeZugang(); return; }
-    $('zugang').hidden = true;
+    $('zugang').hidden = true; $('bericht').hidden = true;
     const sek = DATEN.sektionen.find(s => s.id === hashTeile().id);
     if (sek) oeffneSektion(sek); else zeigeStart();
   }
   function zeigeZugang() {
     SEK = null; schliesseBlatt(); dialogZu(); stoppeStandort();
-    $('start').hidden = $('sektion').hidden = true; $('zugang').hidden = false;
+    $('start').hidden = $('sektion').hidden = $('bericht').hidden = true; $('zugang').hidden = false;
   }
   $('z-form').addEventListener('submit', async e => {
     e.preventDefault(); $('z-fehler').textContent = 'Wird geprüft …';
@@ -158,14 +170,14 @@
     $('ich').innerHTML = teamAuswahl(mein, 'bitte wählen');
     $('gesamt').innerHTML = `<div class="g-zahl"><b>${gok}</b> von ${gn} Häusern</div><div class="g-zahl"><b>${gr}</b> ${gr === 1 ? 'Rolle' : 'Rollen'}</div>
       <div class="mini-balken"><span style="width:${gn ? gok / gn * 100 : 0}%"></span></div>`;
-    $('runde').textContent = runde().name ? `Austragung ${runde().name}` : 'Aktuelle Austragung';
+    $('runde').textContent = runde().name ? `Austragung ${runde().name}` : 'Testlauf – Austragung noch nicht gestartet';
+    $('chef-knopf').hidden = !Stand.chef;
   }
   $('sektionsliste').addEventListener('click', e => { const b = e.target.closest('.sek-auf'); if (b) location.hash = b.dataset.id; });
   $('sektionsliste').addEventListener('change', e => {
     const id = e.target.dataset.team; if (!id) return;
     const wert = e.target.value; e.target.blur();
-    if (wert === '+') neuesTeam(t => aendere({ [`${sekPfad(id)}/team`]: t }));
-    else aendere({ [`${sekPfad(id)}/team`]: wert || null });
+    if (wert === '+') neuesTeam(t => setzeTeam(id, t)); else setzeTeam(id, wert);
   });
   $('ich').addEventListener('change', e => {
     const wert = e.target.value; e.target.blur();
@@ -194,7 +206,7 @@
     dialog(`<h2>Teams</h2>${liste.length ? '' : '<p>Noch keine Teams angelegt.</p>'}
       ${liste.map(t => {
         const sek = DATEN.sektionen.filter(s => sekStand(s.id).team === t.id).map(s => s.id).join(', ');
-        return `<div class="team-zeile"><span><b>${esc(t.name)}</b><br><span class="klein">${sek || 'keine Sektion'}</span></span><button class="knopf" data-weg="${esc(t.id)}">Entfernen</button></div>`;
+        return `<div class="team-zeile"><span><b>${esc(t.name)}</b><br><span class="klein">${sek || 'keine Sektion'}</span></span>${Stand.chef || !Stand.gemeinsam ? `<button class="knopf" data-weg="${esc(t.id)}">Entfernen</button>` : ''}</div>`;
       }).join('')}
       <form id="t-form"><label class="klein" for="t-namen">Neue Teams, eines pro Zeile</label><textarea id="t-namen" class="feld" rows="3"></textarea>
       <div class="reihe"><button type="button" class="knopf" data-zu>Schließen</button><button class="knopf voll">Hinzufügen</button></div></form>`);
@@ -202,24 +214,13 @@
     $('dialog-inhalt').querySelectorAll('[data-weg]').forEach(b => {
       b.onclick = () => {
         if (b.dataset.sicher !== '1') { b.dataset.sicher = '1'; b.textContent = 'Wirklich?'; return; }
-        const a = { [`teams/${b.dataset.weg}`]: null };
+        const a = { [`teams/${b.dataset.weg}/weg`]: true }; // Name bleibt für ältere Einträge erhalten
         for (const s of DATEN.sektionen) if (sekStand(s.id).team === b.dataset.weg) a[`${sekPfad(s.id)}/team`] = null;
-        aendere(a); verwalteTeams();
+        if (!Stand.gemeinsam) { aendere(a); verwalteTeams(); return; }
+        b.disabled = true;
+        Stand.chefSchreibe(a).then(() => { toast('Team entfernt'); b.closest('.team-zeile').remove(); }, () => { toast('Nicht möglich – Verbindung prüfen'); b.disabled = false; });
       };
     });
-  }
-  function neueRunde() {
-    dialog(`<h2>Neue Austragung starten</h2>
-      <p>Alle Häuser stehen danach wieder auf offen${Stand.gemeinsam ? ', <b>bei allen Teams</b>' : ''}. Die Teams bleiben ihren Sektionen zugeteilt, die Notizen beginnen neu.</p>
-      <form id="r-form"><label class="klein" for="r-tag">Tag der Austragung</label><input id="r-tag" type="date" class="feld" required>
-      <div class="reihe"><button type="button" class="knopf" data-zu>Abbrechen</button><button class="knopf voll">Neu starten</button></div></form>`);
-    const d = new Date(); $('r-tag').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    $('r-form').onsubmit = e => {
-      e.preventDefault(); const id = neueId('r'), a = {};
-      for (const s of DATEN.sektionen) { const t = sekStand(s.id).team; if (t) a[`stand/${id}/${s.id}/team`] = t; }
-      a.runde = { id, name: $('r-tag').value.split('-').reverse().join('.') };
-      aendere(a); dialogZu(); toast('Neue Austragung gestartet');
-    };
   }
   const teamLink = id => location.origin + location.pathname + '#' + (id ? id + '&' : '') + (Stand.gemeinsam ? 'code=' + Stand.code : '');
   function linkTeilen(id) {
@@ -228,15 +229,16 @@
     textDialog('Link für die Teams', 'Diesen Link per WhatsApp oder E-Mail an die Teams schicken. Wer ihn hat, kann den Stand sehen und ändern.', text);
   }
   $('start-menue').addEventListener('click', () => {
-    dialog(`<h2>Austragung verwalten</h2>
-      <button class="menue-punkt" id="v-teams">Teams anlegen und entfernen</button>
+    dialog(`<h2>Menü</h2>
+      <button class="menue-punkt" id="v-teams">Teams anlegen</button>
       <button class="menue-punkt" id="v-link">Link an die Teams schicken</button>
-      <button class="menue-punkt" id="v-hilfe">So funktioniert’s</button>
-      <button class="menue-punkt rot" id="v-runde">Neue Austragung starten</button>
+      <a class="menue-punkt" href="anleitung.html">Anleitung mit Bildern</a>
+      ${Stand.gemeinsam ? '<button class="menue-punkt" id="v-chef">🔒 Chef-Bereich</button>' : ''}
       <button class="menue-punkt" data-zu>Schließen</button>`);
-    $('v-teams').onclick = verwalteTeams; $('v-hilfe').onclick = hilfe; $('v-runde').onclick = neueRunde;
+    $('v-teams').onclick = verwalteTeams; if ($('v-chef')) $('v-chef').onclick = Chef.oeffne;
     $('v-link').onclick = () => { dialogZu(); linkTeilen(''); };
   });
+  $('chef-knopf').addEventListener('click', () => Chef.oeffne());
 
   // ------------------------------------------------------------ Sektion
   function oeffneSektion(sek) {
@@ -303,11 +305,11 @@
     });
     html += `<div class="notiz"><h3>Notizen und fehlende Häuser</h3>
       <p>Häuser, die nicht in der Liste stehen, oder Hinweise für den Verein hier eintragen.</p>
-      <textarea id="notiz" placeholder="z. B. Hauptstraße 14/1 fehlt, 2 Haushalte"></textarea>
+      <textarea id="notiz" maxlength="4000" placeholder="z. B. Hauptstraße 14/1 fehlt, 2 Haushalte"></textarea>
       <div class="reihe"><button class="knopf voll" id="teilen1">Rückmeldung senden</button></div></div>`;
     $('liste').innerHTML = html;
-    const no = $('notiz'), pfad = `${sekPfad(SEK.id)}/notiz`;
-    const sichern = () => { if (!notizTimer) return; clearTimeout(notizTimer); notizTimer = null; aendere({ [pfad]: no.value || null }); };
+    const no = $('notiz'), pfad = `${SEK.id}/notiz`;
+    const sichern = () => { if (!notizTimer) return; clearTimeout(notizTimer); notizTimer = null; aendereStand(pfad, no.value || null); };
     no.addEventListener('input', () => { clearTimeout(notizTimer); notizTimer = setTimeout(sichern, 800); });
     no.addEventListener('blur', sichern);
     $('teilen1').addEventListener('click', teilen);
@@ -321,7 +323,7 @@
 
   /** rollen: Anzahl eingeworfener Rollen, null = Haus wieder offen */
   function trageEin(st, h, rollen) {
-    aendere({ [`${sekPfad(SEK.id)}/haus/${hausKey(st, h)}`]: rollen == null ? null : { r: rollen, t: Date.now(), v: ich() || sekStand(SEK.id).team || '' } });
+    aendereStand(`${SEK.id}/haus/${hausKey(st, h)}`, rollen == null ? null : { r: rollen, t: Date.now(), v: ich() || sekStand(SEK.id).team || '' });
     if (navigator.vibrate) try { navigator.vibrate(rollen == null ? 10 : 30); } catch (e) { /* egal */ }
   }
 
@@ -334,6 +336,7 @@
       }).addTo(karte);
       karte.on('zoomend', zoomKlassen);
       karte.on('click', schliesseBlatt);
+      karte.on('dragstart', () => folge(false));
     }
     if (schicht) schicht.remove();
     schicht = L.layerGroup().addTo(karte); haeuserAufKarte.clear();
@@ -372,6 +375,7 @@
     c.classList.toggle('z-klein', z < 17); c.classList.toggle('z-mini', z < 15);
   }
   function ganzeSektion() {
+    folge(false);
     const pts = [];
     for (const st of SEK.strassen) { st.haeuser.forEach(h => h.ll && pts.push(h.ll)); st.linien.forEach(l => pts.push(...l)); if (st.ort) pts.push(st.ort); }
     if (pts.length) karte.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 18 });
@@ -380,21 +384,49 @@
   $('k-ganz').addEventListener('click', () => { schliesseBlatt(); ganzeSektion(); });
 
   function zeigeStrasseAufKarte(st) {
-    zeigeTab('karte');
+    zeigeTab('karte'); folge(false);
     const pts = []; st.haeuser.forEach(h => h.ll && pts.push(h.ll)); st.linien.forEach(l => pts.push(...l)); if (st.ort) pts.push(st.ort);
     setTimeout(() => { if (pts.length) karte.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 19 }); else toast('Für diese Straße gibt es keine Kartendaten'); }, 50);
   }
   function zeigeHausAufKarte(st, h) {
-    zeigeTab('karte');
-    setTimeout(() => { if (h.ll) karte.setView(h.ll, Math.max(karte.getZoom(), 18)); zeigeBlatt(st, h); }, 50);
+    zeigeTab('karte'); folge(false);
+    setTimeout(() => { zeigeBlatt(st, h);
+      if (h.ll) { // Haus in die Mitte des Kartenteils, den das Fenster frei lässt
+        const z = Math.max(karte.getZoom(), 18), verdeckt = $('blatt').offsetHeight / 2;
+        karte.setView(karte.unproject(karte.project(h.ll, z).add([0, verdeckt]), z), z);
+      } }, 50);
   }
 
   // ------------------------------------------------------------ Haus-Blatt
-  function routeLink(ll, name) {
-    const ua = navigator.userAgent, q = `${ll[0]},${ll[1]}`;
-    if (/iPhone|iPad|iPod|Macintosh/.test(ua) && 'ontouchend' in document) return `https://maps.apple.com/?daddr=${q}`;
-    if (/Android/.test(ua)) return `geo:${q}?q=${q}(${encodeURIComponent(name)})`;
-    return `https://www.openstreetmap.org/directions?route=%3B${q}#map=18/${q.replace(',', '/')}`;
+  const COS = Math.cos(48.26 * Math.PI / 180), M = 111320; // Meter je Grad, für die kleine Gemeinde genau genug
+  const meter = (a, b) => Math.hypot((a[0] - b[0]) * M, (a[1] - b[1]) * M * COS);
+  function punktAufStrasse(ll, linien) {
+    let best = null, d = Infinity;
+    for (const l of linien) for (let i = 0; i < l.length - 1; i++) {
+      const vy = (l[i + 1][0] - l[i][0]) * M, vx = (l[i + 1][1] - l[i][1]) * M * COS, py = (ll[0] - l[i][0]) * M, px = (ll[1] - l[i][1]) * M * COS;
+      const q = vx * vx + vy * vy, t = q ? Math.max(0, Math.min(1, (px * vx + py * vy) / q)) : 0;
+      const p = [l[i][0] + t * (l[i + 1][0] - l[i][0]), l[i][1] + t * (l[i + 1][1] - l[i][1])], e = meter(ll, p);
+      if (e < d) { d = e; best = p; }
+    }
+    return best && { p: best, d };
+  }
+  /** Ziel für die Navi-App: Punkt auf der eigenen Straße vor dem Haus. Mit der Hausmitte als Ziel führt die Navi-App
+   *  bei Häusern zwischen zwei Straßen sonst oft in die falsche. Abgelegene Höfe: direkt das Haus. */
+  function navZiel(st, h) {
+    if (h && h.ll) { const s = punktAufStrasse(h.ll, st.linien); return s && s.d <= 80 ? s.p : h.ll; }
+    if (st.ort) return st.ort;
+    const lang = st.linien.slice().sort((a, b) => b.length - a.length)[0];
+    return lang ? lang[Math.floor(lang.length / 2)] : null;
+  }
+  /** Ohne Startpunkt: die Navi-App nimmt immer den aktuellen Standort des Handys */
+  function routeLink(ll, zuFuss) {
+    const q = `${ll[0].toFixed(6)},${ll[1].toFixed(6)}`, ua = navigator.userAgent;
+    if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document)) return `https://maps.apple.com/?daddr=${q}&dirflg=${zuFuss ? 'w' : 'd'}`;
+    return `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=${zuFuss ? 'walking' : 'driving'}`;
+  }
+  function setzeNavi(ll) {
+    $('b-navi').hidden = $('b-route').hidden = $('b-fuss').hidden = !ll;
+    if (ll) { $('b-route').href = routeLink(ll, false); $('b-fuss').href = routeLink(ll, true); }
   }
   function zeigeBlatt(st, h) { blatt = { st, h, rollen: haushalte(h) }; fuelleBlatt(); $('b-rollen').hidden = false; $('blatt').hidden = false; }
   function fuelleBlatt() {
@@ -406,15 +438,15 @@
     else if (hh > 1) info.push(`Laut Liste ${hh} Haushalte`);
     if (h.hinweis) info.push(/prüfen/.test(h.hinweis) ? `<span class="warn">${esc(h.hinweis)}</span>` : esc(h.hinweis));
     if (st.bemerkung) info.push(esc(st.bemerkung));
-    if (!h.ll) info.push('Lage nicht bekannt – Link zeigt die Straße.');
+    if (!h.ll) info.push('Lage nicht bekannt – Navigation führt zur Straße.');
+    else if (position) { const d = meter(position, h.ll); info.push(`${d < 1000 ? Math.round(d / 5) * 5 + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km'} von dir entfernt (Luftlinie)`); }
     $('b-info').innerHTML = info.join('<br>');
     $('b-anzahl').textContent = blatt.rollen; $('b-einheit').textContent = blatt.rollen === 1 ? 'Rolle' : 'Rollen';
     $('b-minus').disabled = blatt.rollen <= 0; $('b-plus').disabled = blatt.rollen >= MAX_ROLLEN;
     const b = $('b-erledigt'); b.classList.toggle('ok', !!e);
     b.textContent = e ? 'Rückgängig machen' : blatt.rollen ? `${rollenText(blatt.rollen)} eingeworfen` : 'Erledigt ohne Rolle';
     b.onclick = () => { if (e) { blatt.rollen = hh; trageEin(st, h, null); } else trageEin(st, h, blatt.rollen); };
-    const ll = h.ll || st.ort;
-    $('b-route').hidden = !ll; if (ll) $('b-route').href = routeLink(ll, `${st.name} ${h.nr}`);
+    setzeNavi(navZiel(st, h));
     $('b-osm').href = h.ll ? `https://www.openstreetmap.org/?mlat=${h.ll[0]}&mlon=${h.ll[1]}#map=19/${h.ll[0]}/${h.ll[1]}` : st.link;
   }
   function rollenAendern(d) {
@@ -429,28 +461,44 @@
     $('b-adresse').textContent = st.name;
     $('b-info').innerHTML = esc(st.bemerkung || 'Wohnplatz ohne bekannte Hausnummern – Häuser in den Notizen eintragen.');
     const b = $('b-erledigt'); b.textContent = 'Zur Liste'; b.classList.remove('ok'); b.onclick = () => { schliesseBlatt(); zeigeTab('liste'); };
-    $('b-route').hidden = false; $('b-route').href = routeLink(st.ort, st.name); $('b-osm').href = st.link;
+    setzeNavi(st.ort); $('b-osm').href = st.link;
     $('blatt').hidden = false;
   }
   function schliesseBlatt() { $('blatt').hidden = true; blatt = null; }
   $('b-zu').addEventListener('click', schliesseBlatt);
 
   // ------------------------------------------------------------ Standort
+  // ◎ zentriert immer auf den eigenen Standort und folgt ihm, bis jemand die Karte verschiebt. Aus geht er beim Verlassen der Sektion.
+  let punkt = null, kreis = null, wache = null, position = null, folgt = false;
   function stoppeStandort() {
-    if (standortWatch != null) navigator.geolocation.clearWatch(standortWatch);
-    standortWatch = null; if (standort) { standort.remove(); standort = null; } $('k-standort').classList.remove('aktiv');
+    if (wache != null) navigator.geolocation.clearWatch(wache);
+    wache = null; position = null; if (punkt) { punkt.remove(); kreis.remove(); punkt = kreis = null; } folge(false);
+  }
+  function folge(an) { folgt = an; $('k-standort').classList.toggle('aktiv', an); $('k-standort').classList.toggle('an', wache != null && !an); }
+  function zentriere() { karte.setView(position, Math.max(karte.getZoom(), 17)); }
+  function starteWache() {
+    if (wache != null) navigator.geolocation.clearWatch(wache);
+    wache = navigator.geolocation.watchPosition(p => {
+      const erst = !position; position = [p.coords.latitude, p.coords.longitude];
+      if (!punkt) {
+        kreis = L.circle(position, { radius: p.coords.accuracy, color: '#2b7bff', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(karte);
+        punkt = L.marker(position, { icon: L.divIcon({ className: '', html: '<div class="standort"></div>', iconSize: [18, 18] }), interactive: false }).addTo(karte);
+      } else { punkt.setLatLng(position); kreis.setLatLng(position).setRadius(p.coords.accuracy); }
+      if (folgt) { if (erst) zentriere(); else karte.panTo(position); }
+      if (erst && p.coords.accuracy > 100) toast(`Standort noch ungenau (± ${Math.round(p.coords.accuracy)} m), wird gleich besser`, 4000);
+      if (blatt) fuelleBlatt();
+    }, e => {
+      if (e.code === 1) { stoppeStandort(); toast('Standort ist gesperrt. Bitte in den Einstellungen des Browsers für diese Seite erlauben.', 6000); }
+      else if (!position) toast('Noch kein GPS-Empfang, Suche läuft weiter …', 4000);
+    }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
   }
   $('k-standort').addEventListener('click', () => {
-    if (standortWatch != null) { stoppeStandort(); return; }
     if (!navigator.geolocation) { toast('Standort wird von diesem Gerät nicht unterstützt'); return; }
-    $('k-standort').classList.add('aktiv'); let erst = true;
-    standortWatch = navigator.geolocation.watchPosition(p => {
-      const ll = [p.coords.latitude, p.coords.longitude];
-      if (!standort) standort = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="standort"></div>', iconSize: [18, 18] }), interactive: false }).addTo(karte);
-      else standort.setLatLng(ll);
-      if (erst) { karte.setView(ll, Math.max(karte.getZoom(), 17)); erst = false; }
-    }, () => { toast('Standort nicht verfügbar – bitte Freigabe erlauben'); stoppeStandort(); }, { enableHighAccuracy: true, maximumAge: 5000 });
+    if (wache == null) starteWache();
+    folge(true); if (position) zentriere(); else toast('Standort wird gesucht …');
   });
+  // Handys halten die Ortung im Hintergrund an (z. B. während die Navi-App offen ist): beim Zurückkommen neu starten
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && wache != null) starteWache(); });
 
   // ------------------------------------------------------------ Menü, Teilen, Zurücksetzen
   function dialog(html) { $('dialog-inhalt').innerHTML = html; $('dialog').hidden = false; }
@@ -464,19 +512,19 @@
       <button class="menue-punkt" id="m-link">Link zu dieser Sektion schicken</button>
       <button class="menue-punkt" id="m-teilen">Rückmeldung an den Verein senden</button>
       <button class="menue-punkt" id="m-hilfe">So funktioniert’s</button>
-      <button class="menue-punkt rot" id="m-reset">Alle Häuser dieser Sektion zurücksetzen</button>
+      ${Stand.gemeinsam && !Stand.chef ? '' : '<button class="menue-punkt rot" id="m-reset">Alle Häuser dieser Sektion zurücksetzen</button>'}
       <button class="menue-punkt" data-zu>Schließen</button>`);
     const id = SEK.id;
     $('m-team').onchange = e => {
       const wert = e.target.value;
-      if (wert === '+') neuesTeam(t => aendere({ [`${sekPfad(id)}/team`]: t }));
-      else { aendere({ [`${sekPfad(id)}/team`]: wert || null }); dialogZu(); }
+      if (wert === '+') neuesTeam(t => setzeTeam(id, t)); else { setzeTeam(id, wert); dialogZu(); }
     };
     $('m-link').onclick = () => { dialogZu(); linkTeilen(id); };
     $('m-teilen').onclick = () => { dialogZu(); teilen(); };
     $('m-hilfe').onclick = hilfe;
-    $('m-reset').onclick = () => {
-      dialog(`<h2>Wirklich zurücksetzen?</h2><p>Alle Haken der Sektion ${esc(id)} werden gelöscht${Stand.gemeinsam ? ', <b>bei allen Teams</b>' : ''}. Die Notizen bleiben.</p>
+    if ($('m-reset')) $('m-reset').onclick = () => {
+      if (Stand.gemeinsam) { Chef.zuruecksetzen(id); return; }
+      dialog(`<h2>Wirklich zurücksetzen?</h2><p>Alle Haken der Sektion ${esc(id)} werden gelöscht. Die Notizen bleiben.</p>
       <div class="reihe"><button class="knopf" data-zu>Abbrechen</button><button class="knopf voll" id="m-ja">Zurücksetzen</button></div>`);
       $('m-ja').onclick = () => {
         const a = {}; for (const k in sekStand(id).haus || {}) a[`${sekPfad(id)}/haus/${k}`] = null;
@@ -490,8 +538,11 @@
       <p><b>Rollen:</b> Wohnen mehrere Familien im Haus, mit <b>+</b> die Zahl erhöhen. Das geht auch noch nach dem Abhaken. 0 heißt: erledigt, aber nichts eingeworfen.</p>
       <p><b>Liste:</b> Kästchen antippen = abhaken (1 Rolle oder die Zahl aus der Liste). Hausnummer antippen = Haus auf der Karte zeigen und Rollen ändern.</p>
       <p><b>Teams:</b> In der Übersicht bei jeder Sektion auswählen, wer sie austrägt. Unter „Dieses Handy“ stellst du ein, zu welchem Team du gehörst.</p>
+      <p><b>◎ Standort:</b> Springt immer zu dir und folgt dir. Karte verschieben hält das Folgen an, ◎ holt dich zurück.</p>
+      <p><b>Navigation:</b> Haus antippen, dann „Mit dem Auto“ oder „Zu Fuß“. Die Navi-App führt von deinem Standort zur richtigen Straße vor dem Haus.</p>
       <p><b>Rosa umrandet:</b> Wohnhaus ohne eigene Hausnummer – bitte prüfen, ob dort jemand wohnt.</p>
       <p><b>Speichern:</b> ${Stand.gemeinsam ? 'Alle Handys sehen denselben Stand. Ohne Netz einfach weitermachen, die Haken werden später gesendet.' : 'Die Haken bleiben nur auf diesem Handy gespeichert. Am Ende „Rückmeldung senden“ antippen.'}</p>
+      <a class="menue-punkt" href="anleitung.html">Anleitung mit Bildern</a>
       <button class="menue-punkt" data-zu>Schließen</button>`);
   }
   function rueckmeldungText() {
@@ -518,9 +569,9 @@
     $('r-kopie').onclick = () => { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast('Kopiert'), () => { $('r-text').select(); toast('Bitte markierten Text kopieren'); }); };
   }
   let toastTimer = null;
-  function toast(t) {
+  function toast(t, dauer) {
     let el = document.querySelector('.toast'); if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.appendChild(el); }
-    el.textContent = t; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2200);
+    el.textContent = t; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, dauer || 2200);
   }
 
   // ------------------------------------------------------------ Offline-Betrieb

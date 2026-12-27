@@ -28,10 +28,14 @@
     <div id="runde" class="runde"></div>
     <div id="gesamt" class="gesamt"></div>
     <label class="team-wahl"><span>Dieses Handy</span><select id="ich"></select></label>
+    <button id="chef-knopf" class="knopf voll chef-knopf" hidden>🔒 Chef-Bereich</button>
   </div>
   <div id="sektionsliste"></div>
   <p class="fuss" id="stand"></p>
 </section>
+
+<!-- Auswertung für den Chef (chef.js) -->
+<section id="bericht" class="ansicht bericht" hidden></section>
 
 <!-- Zugangscode -->
 <section id="zugang" class="ansicht zugang" hidden>
@@ -86,10 +90,12 @@
     <button id="b-plus" aria-label="Eine Rolle mehr">+</button>
   </div>
   <button id="b-erledigt" class="gross-knopf"></button>
+  <div id="b-navi" class="b-navi">Navigation ab deinem Standort</div>
   <div class="b-links">
-    <a id="b-route" class="knopf" target="_blank" rel="noopener">Navigation starten</a>
-    <a id="b-osm" class="knopf" target="_blank" rel="noopener">In OpenStreetMap</a>
+    <a id="b-route" class="knopf" target="_blank" rel="noopener">🚗 Mit dem Auto</a>
+    <a id="b-fuss" class="knopf" target="_blank" rel="noopener">🚶 Zu Fuß</a>
   </div>
+  <a id="b-osm" class="b-osm" target="_blank" rel="noopener">Haus in OpenStreetMap ansehen</a>
 </div>
 
 <!-- Menü / Dialoge -->
@@ -104,6 +110,7 @@
 <script src="lib/leaflet.js"></script>
 <script src="config.js"></script>
 <script src="stand.js"></script>
+<script src="chef.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

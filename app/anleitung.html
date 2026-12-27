@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffcc00">
+<title>Anleitung – Gelbe Säcke austragen</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #f6f4ef; color: #1d1d1d; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { background: #ffcc00; padding: 22px 18px; }
+header > div, main { max-width: 900px; margin: 0 auto; }
+h1 { margin: 0; font-size: 30px; line-height: 1.1; }
+header p { margin: 6px 0 0; }
+header a { display: inline-block; margin-bottom: 12px; color: inherit; font-weight: 700; }
+main { padding: 18px; }
+.schritte { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.schritt { background: #fff; border: 1px solid #e3dfd8; border-radius: 14px; padding: 16px; break-inside: avoid; }
+h2 { margin: 0 0 12px; font-size: 20px; }
+.foto { position: relative; width: 230px; margin: 0 auto 14px; border: 5px solid #1d1d1d; border-radius: 22px; overflow: hidden; }
+.foto img { display: block; width: 100%; }
+.p { position: absolute; transform: translate(-50%, -50%); }
+.p, li::before { width: 26px; height: 26px; border-radius: 50%; background: #d6336c; color: #fff; font-weight: 800; font-size: 15px; display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+ol { list-style: none; margin: 0; padding: 0; counter-reset: n; }
+li { counter-increment: n; display: flex; gap: 10px; align-items: center; margin: 8px 0; }
+li::before { content: counter(n); flex: none; box-shadow: none; }
+.farben { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 18px; background: #fff; border: 1px solid #e3dfd8; border-radius: 14px; padding: 16px; margin-top: 18px; break-inside: avoid; }
+.farben h2 { grid-column: 1 / -1; margin: 0; }
+.farben div { display: flex; align-items: center; gap: 10px; }
+.f { flex: none; width: 34px; height: 26px; border: 2px solid; border-radius: 4px; display: grid; place-items: center; font-weight: 800; font-size: 13px; }
+.pt { flex: none; width: 18px; height: 18px; border-radius: 50%; margin: 0 8px; }
+@media print {
+  @page { size: A4; margin: 9mm; }
+  body { background: #fff; font-size: 10.5pt; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  header { padding: 8px 14px; } header a { display: none; } h1 { font-size: 20pt; } h2 { font-size: 13pt; margin-bottom: 6px; }
+  main { padding: 8px 0 0; } .schritte { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .schritt { padding: 9px; display: grid; grid-template-columns: 158px 1fr; gap: 0 10px; align-content: start; } .schritt h2 { grid-column: 1 / -1; }
+  .foto { width: 158px; margin: 0; border-width: 3px; border-radius: 14px; } li { margin: 5px 0; gap: 6px; align-items: flex-start; }
+  .farben { margin-top: 8px; padding: 9px; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; }
+}
+</style>
+</head>
+<body>
+<header><div><a href="./">‹ Zur App</a><h1>Gelbe Säcke austragen</h1><p>So geht’s mit dem Handy: Link vom Verein öffnen, fertig. Keine Installation.</p></div></header>
+<main>
+<div class="schritte">
+  <section class="schritt"><h2>Team und Sektion wählen</h2>
+    <div class="foto"><img src="bilder/start.jpg" alt="Übersicht mit Teamauswahl und Sektionen"><span class="p" style="left:74%;top:41.3%">1</span><span class="p" style="left:80%;top:56%">2</span></div>
+    <ol><li>Dein Team einstellen</li><li>Deine Sektion antippen</li></ol></section>
+  <section class="schritt"><h2>Haus auf der Karte finden</h2>
+    <div class="foto"><img src="bilder/karte.jpg" alt="Karte mit gelben und grünen Häusern"><span class="p" style="left:51%;top:66%">1</span><span class="p" style="left:78%;top:85%">2</span><span class="p" style="left:78%;top:94%">3</span></div>
+    <ol><li>Gelbes Haus antippen</li><li>Zu deinem Standort springen</li><li>Ganze Sektion zeigen</li></ol></section>
+  <section class="schritt"><h2>Rolle einwerfen und abhaken</h2>
+    <div class="foto"><img src="bilder/haus.jpg" alt="Haus-Fenster mit Rollenzahl, Eingeworfen-Knopf und Navigation"><span class="p" style="left:71%;top:70%">1</span><span class="p" style="left:12%;top:79%">2</span><span class="p" style="left:50%;top:91%">3</span></div>
+    <ol><li>Mehrere Familien? Zahl erhöhen</li><li>„Eingeworfen“ drücken, Haus wird grün</li><li>Weg unbekannt? Navigation starten</li></ol></section>
+  <section class="schritt"><h2>Schneller mit der Liste</h2>
+    <div class="foto"><img src="bilder/liste.jpg" alt="Liste mit Hausnummern zum Abhaken"><span class="p" style="left:90%;top:12.7%">1</span><span class="p" style="left:12%;top:31%">2</span><span class="p" style="left:88%;top:31%">3</span></div>
+    <ol><li>„Liste“ öffnen</li><li>Kästchen antippen: abgehakt</li><li>Nummer antippen: Haus auf der Karte</li></ol></section>
+</div>
+<div class="farben"><h2>Was bedeutet was?</h2>
+  <div><span class="f" style="background:#ffcc00;border-color:#a07c00">7</span>noch offen</div>
+  <div><span class="f" style="background:#1f9d55;border-color:#0f5a30;color:#fff">✓</span>erledigt</div>
+  <div><span class="f" style="background:#fff3c4;border:2px dashed #d6336c"></span>Haus ohne Nummer: nachsehen, ob dort jemand wohnt</div>
+  <div><span class="pt" style="background:#1f9d55"></span>verbunden, alle sehen deine Haken</div>
+  <div><span class="pt" style="background:#d6336c"></span>kein Netz: einfach weitermachen, wird später gesendet</div>
+  <div><span class="f" style="border-color:#1d1d1d">↩</span>Vertippt? Haus öffnen, „Rückgängig machen“</div>
+  <div><span class="f" style="border-color:#1d1d1d">✎</span>Haus fehlt? Ganz unten in der Liste notieren</div>
+</div>
+</main>
+</body>
+</html>
