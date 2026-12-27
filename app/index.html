@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffcc00">
+<title>Gelbe Säcke austragen</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- Startseite: Sektion wählen -->
+<section id="start" class="ansicht">
+  <header class="start-kopf">
+    <div class="sack" aria-hidden="true"></div>
+    <div>
+      <h1>Gelbe Säcke austragen</h1>
+      <p>Gemeinde Aichhalden · Aichhalden und Rötenberg</p>
+    </div>
+  </header>
+  <p class="start-text">Wähle die Sektion deines Teams. Den Fortschritt speichert dieses Handy.</p>
+  <div id="sektionsliste"></div>
+  <p class="fuss" id="stand"></p>
+</section>
+
+<!-- Sektion -->
+<section id="sektion" class="ansicht" hidden>
+  <header class="leiste">
+    <button id="zurueck" class="icon" aria-label="Zur Sektionsauswahl">‹</button>
+    <div class="titel">
+      <div id="s-titel"></div>
+      <div class="fortschritt"><div class="balken"><div id="s-balken"></div></div><span id="s-zahl"></span></div>
+    </div>
+    <button id="menue" class="icon" aria-label="Menü">⋯</button>
+  </header>
+  <nav class="tabs" role="tablist">
+    <button id="tab-karte" role="tab" aria-selected="true">Karte</button>
+    <button id="tab-liste" role="tab" aria-selected="false">Liste</button>
+  </nav>
+  <div id="karte-box">
+    <div id="karte"></div>
+    <div class="karten-knoepfe">
+      <button id="k-standort" class="rund" aria-label="Mein Standort">◎</button>
+      <button id="k-ganz" class="rund" aria-label="Ganze Sektion zeigen">⤢</button>
+    </div>
+  </div>
+  <div id="liste" hidden></div>
+</section>
+
+<!-- Haus-Blatt (unten) -->
+<div id="blatt" class="blatt" hidden>
+  <div class="blatt-griff"></div>
+  <div class="blatt-kopf">
+    <div>
+      <div id="b-adresse" class="b-adresse"></div>
+      <div id="b-info" class="b-info"></div>
+    </div>
+    <button id="b-zu" class="icon" aria-label="Schließen">×</button>
+  </div>
+  <button id="b-erledigt" class="gross-knopf"></button>
+  <div class="b-links">
+    <a id="b-route" class="knopf" target="_blank" rel="noopener">Navigation starten</a>
+    <a id="b-osm" class="knopf" target="_blank" rel="noopener">In OpenStreetMap</a>
+  </div>
+</div>
+
+<!-- Menü / Dialoge -->
+<div id="dialog" class="dialog" hidden>
+  <div class="dialog-box" role="dialog" aria-modal="true">
+    <div id="dialog-inhalt"></div>
+  </div>
+</div>
+
+<div id="laden" class="laden">Daten werden geladen …</div>
+
+<script src="lib/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

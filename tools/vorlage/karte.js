@@ -11,6 +11,10 @@
   const LAT0 = 48.28, LON0 = 8.41;
   const KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KY = 110540;
   const P = (lon, lat) => [(lon - LON0) * KX, (LAT0 - lat) * KY]; // Meter, y nach unten
+  const LL = pt => [+(LAT0 - pt[1] / KY).toFixed(6), +(pt[0] / KX + LON0).toFixed(6)]; // zurück nach [lat, lon]
+  // Links nach OpenStreetMap: Haus = Markierung am Haus, Straße = Suche (zeigt den Straßenverlauf)
+  const osmPunkt = (pt, z) => { const [la, lo] = LL(pt); return `https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=${z || 19}/${la}/${lo}`; };
+  const osmSuche = name => 'https://www.openstreetmap.org/search?query=' + encodeURIComponent(name + ', 78733 Aichhalden');
 
   // Namen von Wohnplätzen, die in OSM anders heißen
   // Straßennamen, die in OSM falsch sind ("Riesenbergwerg" gibt es nicht – das ist Riesen)
@@ -202,6 +206,7 @@
         }
         if (!a) continue;
         st.addr.push({ nr: h.nr, pt: a.bld ? polyCentroid(a.bld.pts) : a.pt, bld: a.bld, pruefen: /prüfen/.test(h.hinweis || '') });
+        h.link = osmPunkt(st.addr[st.addr.length - 1].pt); h.pt = st.addr[st.addr.length - 1].pt;
         if (a.bld) s.bldSet.add(a.bld);
       }
       // übrige amtliche Punkte (z. B. weitere Gebäude mit gleicher Nummer) trotzdem gelb markieren
@@ -214,6 +219,9 @@
       // Straße nur dort hervorheben, wo ihre Häuser stehen (lange Landstraßen nicht komplett)
       st.hl = st.addr.length ? nahAnHaeusern(st.roads, st.addr.map(a => a.pt), 90) : st.roads.map(r => ({ pts: r.pts, cls: r.cls, bb: r.bb }));
       st.ohneHaeuser = !st.addr.length;
+      // Link der Straße: Suche in OSM (zeigt den Verlauf); Einzelhöfe und Wohnplätze ohne Straße: Punkt
+      st.link = st.roads.length ? osmSuche(st.name) : st.addr.length ? osmPunkt(st.addr[0].pt, 17) : st.place ? osmPunkt(st.place, 16) : osmSuche(st.name);
+      st.haeuser.forEach(h => { if (!h.link) h.link = st.link; });
       s.addr.push(...st.addr); if (st.place) s.places.push({ name: st.name, pt: st.place });
     });
     // Kartenausschnitt: Häuser, Wohnplätze und hervorgehobene Straßenstücke
@@ -436,7 +444,8 @@
       // 1. Straßennamen der Sektion (haben Vorrang)
       for (const sk of opt.sektionen) for (const st of sk.strassen) {
         const fs = u(3.1);
-        const ok = st.hl.length && pfadLabel(gL, st.name, st.hl, fs, '#1d1d1d', 700, u(0.9), 2, false);
+        const gA = el('a', { href: st.link, target: '_blank' }, gL); // Klick auf den Namen öffnet OSM
+        const ok = st.hl.length && pfadLabel(gA, st.name, st.hl, fs, '#1d1d1d', 700, u(0.9), 2, false);
         if (ok) continue;
         let pts = st.addr.map(a => a.pt).concat(st.place ? [st.place] : []).filter(inView);
         if (!pts.length) st.hl.forEach(r => r.pts.forEach(p => { if (inView(p)) pts.push(p); }));
@@ -444,7 +453,7 @@
         const c = [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
         const ds = [[0, -u(3.5)], [0, u(5.5)], [u(16), u(1)], [-u(16), u(1)], [0, -u(8)], [0, u(10)]];
         let gesetzt = false;
-        for (const d of ds) if (halo(gL, st.name, [c[0] + d[0], c[1] + d[1]], fs, '#1d1d1d', 700, 'normal', u(0.9), false)) { gesetzt = true; break; }
+        for (const d of ds) if (halo(gA, st.name, [c[0] + d[0], c[1] + d[1]], fs, '#1d1d1d', 700, 'normal', u(0.9), false)) { gesetzt = true; break; }
         if (gesetzt) continue;
         // kein Platz für den Namen: Nummer aus der Legende im Kreis
         const ns = [[0, 0], [0, -u(4)], [u(4), 0], [-u(4), 0], [0, u(4)], [u(5), -u(5)], [-u(5), -u(5)], [u(5), u(5)], [-u(5), u(5)], [0, -u(8)], [0, u(8)]];
@@ -455,7 +464,9 @@
       // 2. Hausnummern
       const fsN = u(s <= 3.5 ? 1.9 : s <= 6 ? 1.6 : 1.4);
       for (const sk of opt.sektionen) for (const a of sk.addr) if (inView(a.pt)) {
-        if (!halo(gL, a.nr, [a.pt[0], a.pt[1] + fsN * 0.35], fsN, '#3a2f00', 600, 'normal', u(0.45), false)) dropped.push(a);
+        const gA = el('a', { href: osmPunkt(a.pt), target: '_blank' }, gL); // Klick auf die Nummer öffnet das Haus in OSM
+        if (a.bld) el('path', { d: a.bld.rings.map(r => dLine(r) + 'Z').join(''), fill: '#ffffff', 'fill-opacity': 0.001 }, gA); // ganze Hausfläche klickbar
+        if (!halo(gA, a.nr, [a.pt[0], a.pt[1] + fsN * 0.35], fsN, '#3a2f00', 600, 'normal', u(0.45), false)) dropped.push(a);
       }
       // 3. Straßennamen der Umgebung (klein, grau, nur wo Platz ist)
       const byName = new Map();
@@ -752,7 +763,7 @@
     if (sk.bb) k = karte({ view: view(sk.bb), wmm: 186, hmm: kartenH, sektionen: [sk], farben: { [sk.id]: GELB } }, box);
     else h('div', 'keine-karte', 'Für diese Sektion liegen keine Kartendaten vor.', box);
     let li = '';
-    for (const st of sk.strassen) li += `<div class="leg-str"><span class="nr">${st.idx}</span><span class="name">${esc(st.name)}</span><span class="anz">${st.haeuser.length || '?'}</span></div>`;
+    for (const st of sk.strassen) li += `<div class="leg-str"><span class="nr">${st.idx}</span><a class="name" href="${esc(st.link)}">${esc(st.name)}</a><span class="anz">${st.haeuser.length || '?'}</span></div>`;
     h('div', 'legende', `<div class="leg-symbole">
         <div><svg width="12mm" height="4mm"><line x1="1mm" y1="2mm" x2="11mm" y2="2mm" stroke="#2b2b2b" stroke-width="2.6mm" stroke-linecap="round"/><line x1="1mm" y1="2mm" x2="11mm" y2="2mm" stroke="#ffcc00" stroke-width="1.8mm" stroke-linecap="round"/></svg> Straße der Sektion</div>
         <div><svg width="12mm" height="4mm"><rect x="3mm" y="0.4mm" width="6mm" height="3.2mm" fill="#ffe066" stroke="#a07c00" stroke-width="0.3mm"/></svg> Haus zum Beliefern</div>
@@ -775,16 +786,16 @@
     const l = h('section', 'liste', null, doc);
     h('header', 'listenkopf', `<span class="badge">${sk.id}</span><div class="titel">${esc(sk.titel)} – Hausnummern zum Abhaken</div>
       <div class="teambox klein-team"><span class="team-label">Team</span>${teamFeld(sk)}</div>`, l);
-    h('div', 'hinweis', '☐ ankreuzen, wenn eingeworfen · <b>Hh.</b> = Anzahl Haushalte (Rollen) · <span class="pr">?</span> = Hausnummer unsicher, bitte vor Ort prüfen · leere Felder: fehlende Häuser eintragen', l);
+    h('div', 'hinweis', '☐ ankreuzen, wenn eingeworfen · <b>Hh.</b> = Anzahl Haushalte (Rollen) · <span class="pr">?</span> = Hausnummer unsicher, bitte vor Ort prüfen · leere Felder: fehlende Häuser eintragen · am Bildschirm: Straße oder Hausnummer anklicken öffnet OpenStreetMap', l);
     for (const st of sk.strassen) {
       const b = h('div', 'strasse' + (st.haeuser.length > 40 ? ' lang' : ''), null, l);
-      h('div', 'str-kopf', `<span class="nr">${st.idx}</span><span class="name">${esc(st.name)}</span><span class="anz">${st.haeuser.length ? st.haeuser.length + ' Häuser' : 'Hausnummern unbekannt – bitte eintragen'}</span>`, b);
+      h('div', 'str-kopf', `<span class="nr">${st.idx}</span><a class="name" href="${esc(st.link)}">${esc(st.name)}</a><span class="anz">${st.haeuser.length ? st.haeuser.length + ' Häuser' : 'Hausnummern unbekannt – bitte eintragen'}</span>`, b);
       if (st.bemerkung) h('div', 'str-bem', esc(st.bemerkung), b);
       if (st.wohnOhneNr && st.wohnOhneNr.length) h('div', 'str-bem ohne-nr', `Wohngebäude ohne eigene Hausnummer bei Nr. ${st.wohnOhneNr.map(esc).join(', ')} (Karte: rosa umrandet) – prüfen, ob dort ein eigener Haushalt wohnt.`, b);
       let tiles = '';
       for (const hs of st.haeuser) {
         const hh = parseInt(hs.hh, 10);
-        tiles += `<div class="haus${/prüfen/.test(hs.hinweis || '') ? ' pruefen' : ''}"><span class="box"></span><span class="hnr">${esc(hs.nr)}</span>${/prüfen/.test(hs.hinweis || '') ? '<span class="pr" title="vor Ort prüfen">?</span>' : ''}${hh > 1 ? `<span class="hh">${hh} Hh.</span>` : ''}</div>`;
+        tiles += `<a class="haus${/prüfen/.test(hs.hinweis || '') ? ' pruefen' : ''}" href="${esc(hs.link || st.link)}"><span class="box"></span><span class="hnr">${esc(hs.nr)}</span>${/prüfen/.test(hs.hinweis || '') ? '<span class="pr" title="vor Ort prüfen">?</span>' : ''}${hh > 1 ? `<span class="hh">${hh} Hh.</span>` : ''}</a>`;
       }
       const leer = st.haeuser.length ? 3 : 8;
       for (let i = 0; i < leer; i++) tiles += '<div class="haus leer"><span class="box"></span><span class="linie"></span></div>';
@@ -794,7 +805,36 @@
   }
 
   // ---------------------------------------------------------------- Aufbau
-  if (MODUS.typ === 'gesamt') {
+  // Datenexport für die Handy-App (app/daten.json): alle Koordinaten als [lat, lon]
+  function exportApp() {
+    const r5 = v => Math.round(v * 1e5) / 1e5;
+    const ll = pt => { const [la, lo] = LL(pt); return [r5(la), r5(lo)]; };
+    const poly = pts => simp(pts, 0.6).map(ll);
+    const out = { stand: window.STAND, sektionen: [] };
+    for (const s of SEK) {
+      const bb = s.bb ? [ll([s.bb[0], s.bb[3]]), ll([s.bb[2], s.bb[1]])] : null; // [[S, W], [N, O]]
+      out.sektionen.push({
+        id: s.id, titel: s.titel, ortsteil: s.ortsteil, team: s.team, bb,
+        ohneNr: [...s.wohnOhneNr].map(b => poly(b.pts)),
+        strassen: s.strassen.map(st => ({
+          name: st.name, bemerkung: st.bemerkung, link: st.link, ohneNr: st.wohnOhneNr,
+          ort: st.place ? ll(st.place) : null,
+          linien: st.hl.map(r => simp(r.pts, 1.5).map(ll)),
+          haeuser: st.haeuser.map(h => {
+            const a = st.addr.find(x => x.nr === h.nr);
+            return { nr: h.nr, hh: h.hh, hinweis: h.hinweis, ll: a ? ll(a.pt) : null, geb: a && a.bld ? poly(a.bld.pts) : null };
+          })
+        }))
+      });
+    }
+    const pre = document.createElement('pre'); pre.id = 'export';
+    pre.textContent = JSON.stringify(out);
+    document.body.appendChild(pre);
+  }
+
+  if (MODUS.typ === 'export') {
+    exportApp();
+  } else if (MODUS.typ === 'gesamt') {
     deckblatt();
     for (const name of ['Aichhalden', 'Rötenberg']) {
       const list = SEK.filter(s => s.ortsteil === name); if (!list.length) continue;

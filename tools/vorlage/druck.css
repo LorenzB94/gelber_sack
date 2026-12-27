@@ -96,3 +96,6 @@ table.sektionen .klein { font-size: 6.6pt; line-height: 1.25; }
 .badge.detail { font-size: 11pt; vertical-align: middle; margin-left: 2mm; min-width: 0; }
 .deck-stand { font-size: 8pt; margin-top: 2mm; color: #4a3d00; }
 .str-bem.ohne-nr { color: #b02a5b; }
+/* Links nach OpenStreetMap: im Druck unauffällig, im PDF anklickbar */
+a.haus, a.name { color: inherit; text-decoration: none; }
+.str-kopf a.name::after, .leg-str a.name::after { content: " ↗"; font-size: 7pt; font-weight: 400; color: #8a857c; }

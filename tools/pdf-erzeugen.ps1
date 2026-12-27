@@ -89,15 +89,35 @@ function Out-Pdf($html, $pdf) {
   Write-Host ("  {0} ({1:N0} KB)" -f (Split-Path -Leaf $pdf), ((Get-Item $pdf).Length / 1KB))
 }
 
+# ------------------------------------------------------------ Daten für die Handy-App (app\daten.json)
+Write-Host 'Erzeuge Daten für die Handy-App ...'
+$exp = Write-Html 'export' "{typ:'export'}" 'Export'
+$domFile = Join-Path $build 'export.txt'
+Start-Process -FilePath $edge -ArgumentList @('--headless', '--disable-gpu', '--no-first-run', "--user-data-dir=`"$profil`"", '--virtual-time-budget=30000', '--dump-dom', ("`"file:///" + ($exp -replace '\\', '/') + "`"")) -Wait -WindowStyle Hidden -RedirectStandardOutput $domFile -RedirectStandardError (Join-Path $build 'export.err')
+$dom = [IO.File]::ReadAllText($domFile, [Text.Encoding]::UTF8)
+$m = [regex]::Match($dom, '(?s)<pre id="export">(.*?)</pre>')
+if (-not $m.Success) { throw 'App-Daten konnten nicht erzeugt werden.' }
+$appJson = [Net.WebUtility]::HtmlDecode($m.Groups[1].Value)
+$appDir = Join-Path $root 'app'
+[IO.File]::WriteAllText((Join-Path $appDir 'daten.json'), $appJson, $enc)
+Write-Host ("  app\daten.json ({0:N0} KB)" -f ((Get-Item (Join-Path $appDir 'daten.json')).Length / 1KB))
+
 $pdfDir = Join-Path $root 'pdf'
 Write-Host 'Erzeuge Gesamt-PDF ...'
 Out-Pdf (Write-Html 'gesamt' "{typ:'gesamt'}" 'Gelbe Säcke – Gesamt') (Join-Path $pdfDir 'Gelbe-Saecke-Gesamt.pdf')
 if (-not $NurGesamt) {
   $secDir = Join-Path $pdfDir 'sektionen'
   New-Item -ItemType Directory -Force $secDir | Out-Null
-  Get-ChildItem $secDir -Filter *.pdf | Remove-Item -Force -Confirm:$false
+  # alte PDFs entfernen; ist eine noch in einem Viewer geöffnet, klar melden statt halb fertig abzubrechen
+  $alte = @(Get-ChildItem $secDir -Filter *.pdf)
+  $gesperrt = @()
+  foreach ($f in $alte) {
+    try { $fs = [IO.File]::Open($f.FullName, 'Open', 'ReadWrite', 'None'); $fs.Close() } catch { $gesperrt += $f.Name }
+  }
+  $alte | Where-Object { $gesperrt -notcontains $_.Name } | Remove-Item -Force -Confirm:$false
   Write-Host 'Erzeuge Sektions-PDFs ...'
   foreach ($s in $sektionen) {
+    if ($gesperrt -contains "$($s.datei).pdf") { Write-Warning "$($s.datei).pdf ist noch geöffnet und wurde NICHT erneuert – PDF schließen und Skript neu starten."; continue }
     Out-Pdf (Write-Html $s.id "{typ:'sektion',id:'$($s.id)'}" "Sektion $($s.id)") (Join-Path $secDir "$($s.datei).pdf")
   }
 }

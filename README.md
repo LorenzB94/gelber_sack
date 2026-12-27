@@ -35,7 +35,25 @@ Jede Sektion besteht im PDF aus:
 2. **Detailkarten**, nur in dichten Ortslagen: vergrößerter Ausschnitt mit allen Hausnummern und den genauen Straßen- und Wegeflächen aus dem Kataster. Im Außenbereich gibt es keine. Ihre Lage ist auf der Sektionskarte als gestrichelter Rahmen „Detail 1, 2 …“ eingezeichnet.
 3. **Abhakliste**: pro Straße alle Hausnummern als Kästchen zum Ankreuzen, dazu leere Felder für fehlende Häuser.
 
-Voraussetzung: Windows mit Microsoft Edge (ist vorinstalliert). Eine Internetverbindung ist nicht nötig.
+**Links im PDF:** Am Bildschirm öffnet ein Klick auf einen Straßennamen die Straße in OpenStreetMap. Ein Klick auf eine Hausnummer (in der Liste oder auf der Karte) öffnet genau dieses Haus.
+
+Voraussetzung: Windows mit Microsoft Edge (ist vorinstalliert). Eine Internetverbindung ist nicht nötig. Ist eine PDF noch in einem Viewer geöffnet, wird nur diese übersprungen. Das Skript meldet das am Ende.
+
+## Handy-App für die Teams
+
+Der Ordner `app/` enthält eine Web-App fürs Handy. Sie braucht keine Installation und keine Anmeldung und läuft in jedem Browser (iPhone und Android). Jedes Team
+
+- wählt seine Sektion (oder bekommt den direkten Link, z. B. `…/#A07`),
+- sieht eine **Karte** mit Zoom, auf der die Straßen der Sektion gelb sind und jedes Haus mit Nummer markiert ist; mit ◎ den eigenen Standort, mit ⤢ wieder die ganze Sektion,
+- tippt ein Haus an und bekommt **Eingeworfen**, **Navigation starten** (öffnet die Navi-App des Handys) und **In OpenStreetMap**,
+- hakt in der **Liste** Haus für Haus ab; erledigte Häuser werden auf der Karte grün,
+- schickt am Ende über **Rückmeldung senden** (unten in der Liste oder im Menü ⋯) den Stand und Notizen (z. B. fehlende Häuser) per WhatsApp, Mail o. ä.
+
+Der Fortschritt wird nur auf dem jeweiligen Handy gespeichert, nicht zentral. Nach dem ersten Öffnen funktioniert die App auch bei schlechtem Netz (bereits angesehene Kartenausschnitte bleiben gespeichert).
+
+**Daten aktualisieren:** `PDF erzeugen.bat` schreibt jedes Mal auch `app/daten.json` neu. Danach den Ordner `app/` erneut hochladen.
+
+**Bereitstellen:** Die App muss über **https** erreichbar sein, z. B. über GitHub Pages, Netlify oder den Webspace des Vereins. Hochgeladen wird einfach der Inhalt von `app/`. Achtung: Dann sind die Listen samt eingetragenen Teamnamen und Hinweisen öffentlich abrufbar.
 
 ## Listen pflegen
 
@@ -72,8 +90,12 @@ gelber_sack/
 ├── roetenberg/
 │   ├── README.md          Sektionen R01–R03
 │   └── R01-… bis R03-…
+├── app/                   Handy-App (statische Web-App, Inhalt hochladen)
+│   ├── index.html, app.js, app.css, sw.js, Icons
+│   ├── daten.json         Sektionen, Straßen, Häuser (von pdf-erzeugen.ps1 erzeugt)
+│   └── lib/               Leaflet 1.9.4 (Kartenbibliothek, BSD-Lizenz)
 ├── tools/
-│   ├── pdf-erzeugen.ps1   PDF-Generator
+│   ├── pdf-erzeugen.ps1   PDF-Generator (schreibt auch app/daten.json)
 │   ├── karte-laden.ps1    OpenStreetMap-Daten neu laden
 │   ├── hauskoordinaten-laden.ps1   amtliche Hauskoordinaten neu laden
 │   ├── kataster-laden.ps1          Kataster (Gebäude, Flächen) neu laden
