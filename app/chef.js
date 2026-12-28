@@ -25,22 +25,23 @@ window.Chef = (function () {
     };
   }
   function menue() {
-    const r = G.runde();
-    G.dialog(`<h2>Chef-Bereich</h2><p>${G.esc(jahrName(r))}</p>
+    const r = G.runde(), zu = G.beendet();
+    G.dialog(`<h2>Chef-Bereich</h2><p>${G.esc(jahrName(r))}${zu ? ` · beendet am ${zeit(zu)}` : ''}</p>
       <button class="menue-punkt" id="c-ort-a">🗺 Aichhalden gesamt (Karte und Liste)</button>
       <button class="menue-punkt" id="c-ort-r">🗺 Rötenberg gesamt (Karte und Liste)</button>
       <button class="menue-punkt" id="c-bericht">🖨 Auswertung ansehen und drucken</button>
       <button class="menue-punkt" id="c-rang">🏆 Rangliste ansehen, drucken und teilen</button>
-      <button class="menue-punkt" id="c-protokoll">↩ Letzte Änderungen rückgängig machen</button>
+      <button class="menue-punkt" id="c-ende">${zu ? '🔓 Austragung wieder öffnen' : '🏁 Austragung beenden'}</button>
+      ${zu ? '' : `<button class="menue-punkt" id="c-protokoll">↩ Letzte Änderungen rückgängig machen</button>
       <button class="menue-punkt" id="c-sicherung">🗄 Sicherungen und Wiederherstellen</button>
       <button class="menue-punkt" id="c-teams">Teams anlegen und entfernen</button>
-      <button class="menue-punkt rot" id="c-reset">Sektion oder alles zurücksetzen</button>
+      <button class="menue-punkt rot" id="c-reset">Sektion oder alles zurücksetzen</button>`}
       <button class="menue-punkt rot" id="c-jahr">Neues Jahr starten</button>
       <button class="menue-punkt" id="c-ab">Abmelden</button>
       <button class="menue-punkt" data-zu>Schließen</button>`);
     const ort = name => () => { G.dialogZu(); location.hash = name; };
-    const k = { 'c-ort-a': ort('Aichhalden'), 'c-ort-r': ort('Rötenberg'), 'c-bericht': () => { G.dialogZu(); bericht(); }, 'c-rang': () => { G.dialogZu(); bericht('', true); }, 'c-protokoll': protokoll, 'c-sicherung': sicherungen, 'c-teams': G.verwalteTeams, 'c-reset': () => zuruecksetzen(''), 'c-jahr': neuesJahr, 'c-ab': () => { Stand.chefAbmelden(); G.dialogZu(); G.zeigeStart(); G.toast('Abgemeldet'); } };
-    for (const id in k) G.$(id).onclick = k[id];
+    const k = { 'c-ort-a': ort('Aichhalden'), 'c-ort-r': ort('Rötenberg'), 'c-bericht': () => { G.dialogZu(); bericht(); }, 'c-rang': () => { G.dialogZu(); bericht('', true); }, 'c-ende': zu ? wiederOeffnen : beenden, 'c-protokoll': protokoll, 'c-sicherung': sicherungen, 'c-teams': G.verwalteTeams, 'c-reset': () => zuruecksetzen(''), 'c-jahr': neuesJahr, 'c-ab': () => { Stand.chefAbmelden(); G.dialogZu(); G.zeigeStart(); G.toast('Abgemeldet'); } };
+    for (const id in k) if (G.$(id)) G.$(id).onclick = k[id]; // nach dem Beenden fehlen die Punkte, die etwas ändern
   }
   const zurueckKnopf = () => { G.$('c-zurueck').onclick = menue; };
 
@@ -145,6 +146,41 @@ window.Chef = (function () {
     };
   }
 
+  // ------------------------------------------------------------ Austragung beenden
+  /** Offene Häuser je Sektion, frisch vom Server und nicht nur aus dem Stand dieses Handys */
+  async function offeneSektionen() {
+    const raum = await Stand.lade(`raum/${Stand.code}`) || {};
+    return auswerten((raum.stand || {})[G.runde().id] || {}, raum.teams || {}).map(s => { const x = summe(s.strassen); return { id: s.id, titel: s.titel, team: s.team, offen: x.n - x.ok }; }).filter(s => s.offen);
+  }
+  async function beenden() {
+    const titel = '<h2>Austragung beenden</h2>';
+    G.dialog(`${titel}<p>Wird geprüft …</p>`);
+    let offen; try { offen = await offeneSektionen(); } catch (e) { G.dialog(`${titel}<p>Keine Verbindung.</p>${ZURUECK}`); zurueckKnopf(); return; }
+    if (offen.length) {
+      const n = offen.reduce((a, s) => a + s.offen, 0);
+      G.dialog(`${titel}<p>Noch nicht möglich: <b>${n === 1 ? 'Ein Haus ist' : n + ' Häuser sind'} noch offen.</b> Beenden geht erst, wenn in Aichhalden und Rötenberg alle Häuser abgehakt sind.</p>
+        ${offen.map(s => `<div class="team-zeile"><span><b>${G.esc(s.id)}</b> ${G.esc(s.titel)}<br><span class="klein">${G.esc(s.team || 'kein Team')}</span></span><b>${s.offen} offen</b></div>`).join('')}${ZURUECK}`);
+      zurueckKnopf(); return;
+    }
+    G.dialog(`${titel}<p>Alle Häuser in Aichhalden und Rötenberg sind abgehakt. Nach dem Beenden kann <b>kein Team mehr etwas ändern</b>. Danach öffnet sich die Auswertung.</p>
+      <div class="reihe"><button class="knopf" data-zu>Abbrechen</button><button class="knopf voll" id="c-ja">Beenden</button></div>${ZURUECK}`);
+    zurueckKnopf();
+    G.$('c-ja').onclick = async e => {
+      const b = e.target; if (b.dataset.sicher !== '1') { b.dataset.sicher = '1'; b.textContent = 'Wirklich beenden?'; return; }
+      if (await tue(b, async () => {
+        if (Stand.status().offen) throw new Error('Dieses Handy hat noch nicht alles gesendet');
+        if ((await offeneSektionen()).length) throw new Error('Inzwischen ist wieder ein Haus offen');
+        await Stand.chefSchreibe(Object.assign(await sicherungsEintrag('beim Beenden der Austragung'), { [`beendet/${G.runde().id}`]: Date.now() }));
+      }, 'Austragung beendet')) { G.dialogZu(); bericht(); }
+    };
+  }
+  function wiederOeffnen() {
+    G.dialog(`<h2>Wieder öffnen</h2><p>Danach können alle Teams wieder abhaken und ändern.</p>
+      <div class="reihe"><button class="knopf" data-zu>Abbrechen</button><button class="knopf voll" id="c-ja">Wieder öffnen</button></div>${ZURUECK}`);
+    zurueckKnopf();
+    G.$('c-ja').onclick = async e => { if (await tue(e.target, () => Stand.chefSchreibe({ [`beendet/${G.runde().id}`]: null }), 'Austragung wieder offen')) G.dialogZu(); };
+  }
+
   // ------------------------------------------------------------ Neues Jahr
   function neuesJahr() {
     const r = G.runde(), d = new Date();
@@ -165,8 +201,8 @@ window.Chef = (function () {
         if (da) throw new Error(`${jahr} liegt schon im Archiv`);
         const stand = mitFehlenden(((raum || {}).stand || {})[r.id] || {}), ladung = ((raum || {}).ladung || {})[r.id] || null, teams = (raum || {}).teams || {};
         const a = {
-          [`/archiv/${Stand.code}/${r.id}`]: { id: r.id, name: r.name || '', proRolle: r.proRolle || null, beendet: Date.now(), stand, teams, ladung, sektionen: auswerten(stand, teams) },
-          [`stand/${r.id}`]: null, [`ladung/${r.id}`]: null, runde: { id: jahr, name: tag.split('-').reverse().join('.'), proRolle: r.proRolle || null }
+          [`/archiv/${Stand.code}/${r.id}`]: { id: r.id, name: r.name || '', proRolle: r.proRolle || null, beendet: G.beendet() || Date.now(), stand, teams, ladung, sektionen: auswerten(stand, teams) },
+          [`stand/${r.id}`]: null, [`ladung/${r.id}`]: null, [`beendet/${r.id}`]: null, runde: { id: jahr, name: tag.split('-').reverse().join('.'), proRolle: r.proRolle || null }
         };
         for (const s of G.sektionen) { const t = (stand[s.id] || {}).team; if (t && teams[t] && !teams[t].weg) a[`stand/${jahr}/${s.id}/team`] = t; }
         await Stand.chefSchreibe(a);
@@ -274,7 +310,7 @@ window.Chef = (function () {
       const kopf = erste => `<thead><tr><th>${erste}</th><th>Häuser</th><th>erledigt</th><th>offen</th><th>Rollen</th>${pro ? '<th>Säcke</th>' : ''}</tr></thead>`;
       const sek = d.sektionen.map(s => Object.assign({ s }, summe(s.strassen))), g = summe(sek);
       $('be-inhalt').innerHTML = `<h1>Gelbe Säcke ${G.esc(d.name || 'Testlauf')}</h1>
-        <p class="klein">Gemeinde Aichhalden · Stand ${jetzt()}${jahr !== aktiv.id ? ' · abgeschlossen' : ''}${pro ? ` · ${pro} Säcke je Rolle` : ''}</p>
+        <p class="klein">Gemeinde Aichhalden · Stand ${jetzt()}${jahr !== aktiv.id || G.beendet() ? ' · abgeschlossen' : ''}${pro ? ` · ${pro} Säcke je Rolle` : ''}</p>
         <div class="be-summen"><div><b>${zahl(g.n)}</b>Häuser</div><div><b>${zahl(g.ok)}</b>erledigt</div><div><b>${zahl(g.r)}</b>Rollen</div>${pro ? `<div><b>${zahl(g.r * pro)}</b>Säcke</div>` : ''}</div>
         <h2>Alle Sektionen</h2>
         <table>${kopf('Sektion')}<tbody>${sek.map(x => `<tr><td><b>${G.esc(x.s.id)}</b> ${G.esc(x.s.titel)}<br><span class="klein">${G.esc(x.s.team || 'kein Team')}</span></td>${sp(x)}</tr>`).join('')}</tbody><tfoot><tr><td>Gesamt</td>${sp(g)}</tr></tfoot></table>

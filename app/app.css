@@ -225,6 +225,10 @@ a { color: inherit; }
 .b-navi { font-size: 13px; font-weight: 600; color: var(--grau); margin: 14px 0 -4px; }
 @media screen and (max-width: 480px) { .bericht table { font-size: 13px; } .bericht th, .bericht td { padding: 5px 3px; } .bericht th { font-size: 11px; } }
 
+/* Austragung beendet: nur noch ansehen */
+.beendet .anz button, .beendet #b-rollen, .beendet #b-erledigt, .beendet #b-weg, .beendet #ladung-neu { display: none; }
+.beendet .s-warnung { background: var(--ink); }
+
 /* Rollen im Auto (ladung.js) */
 .ladung { margin-top: 12px; }
 .ladung summary { font-weight: 700; min-height: 32px; cursor: pointer; }

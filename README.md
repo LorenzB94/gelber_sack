@@ -62,6 +62,7 @@ Menü ⋯ → **Chef-Bereich**. Das Passwort steht in `zugang/master-passwort.tx
 
 - **Aichhalden gesamt / Rötenberg gesamt:** alle Sektionen eines Ortsteils als eine große Sektion, mit Karte, Liste, Straße für Straße, Abhaken, Rollen und Notizen. Die Straßen haben die Sektionsfarben aus der PDF. Jeder Haken landet in der richtigen Sektion. Auch direkt auf der Startseite, solange der Chef angemeldet ist.
 - **Auswertung:** Häuser, erledigt, offen, Rollen (und Säcke, wenn „Säcke je Rolle“ eingetragen ist) je Sektion und Straße. Zum Drucken oder als Excel-Datei (CSV), auch für archivierte Jahre.
+- **Austragung beenden:** geht erst, wenn in Aichhalden und Rötenberg alle Häuser abgehakt sind. Danach kann niemand mehr etwas ändern und die Auswertung öffnet sich. Nur der Chef kann wieder öffnen.
 - **Rangliste:** alle Teams nach Punkten auf einer A4-Seite, zum Drucken, als PDF oder als Text zum Teilen (z. B. WhatsApp), auch für archivierte Jahre. Siehe unten.
 - **Jahresübersicht (.md):** Knopf in der Auswertung, Rollen je Sektion, Straße und Haus als Vorgabe für das nächste Jahr. Siehe unten.
 - **Letzte Änderungen:** einzelne Änderungen oder alles ab einem Zeitpunkt zurücknehmen.

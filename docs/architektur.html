@@ -66,6 +66,7 @@ raum/&lt;Zugangscode&gt;/teams/&lt;id&gt;                 { name }
 raum/&lt;Zugangscode&gt;/stand/2026/A01/team        Team-Id
 raum/&lt;Zugangscode&gt;/stand/2026/A01/notiz       Text
 raum/&lt;Zugangscode&gt;/stand/2026/A01/haus/&lt;Straße|Nr&gt;   { r: Rollen, t: Zeit, v: Team }
+raum/&lt;Zugangscode&gt;/beendet/2026               Zeit, ab dann nimmt die Datenbank für das Jahr nichts mehr an
 raum/&lt;Zugangscode&gt;/ladung/2026/&lt;id&gt;           { n: Rollen, an: Team, von: Team, t, v }  eingeladen, abgegeben, zurück
 protokoll/&lt;Zugangscode&gt;/2026/&lt;id&gt;             { t, p: Pfad, a: alt, n: neu, v: Team }
 sicherung/&lt;Zugangscode&gt;/liste|daten|ladung/&lt;id&gt;  vollständiger Stand vor einem Eingriff
@@ -76,6 +77,7 @@ archiv/&lt;Zugangscode&gt;/&lt;Jahr&gt;                   abgeschlossen, mit fer
 <tr><td>Stand sehen</td><td>nein</td><td>ja</td><td>ja</td></tr>
 <tr><td>Haus abhaken, einzelnen Haken zurücknehmen, Team anlegen, Notiz, Rollen im Auto</td><td>nein</td><td>ja, nur im laufenden Jahr</td><td>ja</td></tr>
 <tr><td>Ganzer Ortsteil als eine Sektion, Auswertung, Rangliste</td><td>nein</td><td>nein, in der App ausgeblendet</td><td>ja</td></tr>
+<tr><td>Austragung beenden und wieder öffnen</td><td>nein</td><td>nein</td><td>ja</td></tr>
 <tr><td>Team entfernen, Sicherung wiederherstellen, neues Jahr</td><td>nein</td><td>nein</td><td>ja</td></tr>
 <tr><td>Archiv ändern</td><td>nein</td><td>nein</td><td>nein</td></tr></table>
 <p style="margin-top:10px">Das prüft die Datenbank selbst, nicht nur die Oberfläche. Das Handy berechnet aus dem Master-Passwort einen Nachweis (PBKDF2, 200.000 Runden) und schickt ihn mit jeder Chef-Änderung mit. Die Datenbank vergleicht ihn mit dem Wert in ihren Regeln und verlangt einen frischen Zeitstempel. Das Passwort selbst wird nie gesendet oder gespeichert.</p>

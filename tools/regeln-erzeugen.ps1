@@ -30,7 +30,8 @@ $nachweis = -join ($kdf.GetBytes(32) | ForEach-Object { $_.ToString('x2') })
 
 # Der Nachweis zählt nur, wenn er in genau dieser Änderung neu geschrieben wird (t = Serverzeit, vorher ein anderer Wert)
 function Chef($ebenen) { $w = 'newData' + ('.parent()' * $ebenen) + ".child('nachweis')"; "$w.child('p').val() === '$nachweis' && $w.child('t').val() === now && root.child('nachweis/t').val() !== now" }
-$jahrAktiv = "(root.child('raum/$code/runde/id').val() === `$jahr || (`$jahr === 'start' && !root.child('raum/$code/runde').exists()))"
+# Nur das laufende Jahr ist änderbar, und nur solange der Chef die Austragung nicht beendet hat
+$jahrAktiv = "!root.child('raum/$code/beendet').child(`$jahr).exists() && (root.child('raum/$code/runde/id').val() === `$jahr || (`$jahr === 'start' && !root.child('raum/$code/runde').exists()))"
 $regeln = @"
 {
   "rules": {

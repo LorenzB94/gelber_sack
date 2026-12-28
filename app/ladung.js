@@ -47,6 +47,7 @@ window.Ladung = (function () {
     G.toast(meldung, 3000);
   }
   function oeffne(id) {
+    if (G.beendet()) { G.toast('Die Austragung ist beendet, es kann nichts mehr geändert werden', 4000); return; }
     const alle = G.teams(), team = alle.find(t => t.id === id);
     if (!team) { G.toast('Bitte zuerst bei „Dieses Handy“ dein Team einstellen', 4000); return; }
     const x = bestand().get(id) || { rein: 0, raus: 0, aus: 0, bedarf: 0, rest: 0, gebucht: false }, andere = alle.filter(t => t.id !== id);

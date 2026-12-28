@@ -24,6 +24,7 @@
   const dbKey = s => String(s).replace(/\//g, '_').replace(/[.#$\[\]]/g, '-');
   const hausKey = (st, h) => dbKey(st.name + '|' + h.nr);
   const runde = () => Stand.hole('runde') || { id: 'start', name: '' };
+  const beendet = () => Stand.hole(`beendet/${runde().id}`) || 0; // Zeit, zu der der Chef die Austragung beendet hat
   const sekPfad = id => `stand/${runde().id}/${id}`;
   const sekStand = id => Stand.hole(sekPfad(id)) || {};
   const sekVon = new Map();          // Straße -> ihre Sektion, damit Haken auch aus dem Ortsteil in der richtigen Sektion landen
@@ -59,6 +60,7 @@
   function aendere(a) { if (!Stand.schreibe(a)) toast('Speichern auf diesem Gerät nicht möglich'); }
   /** Wert unter stand/<Jahr>/<pfad> ändern und im Protokoll festhalten, damit der Chef es rückgängig machen kann */
   function aendereStand(pfad, wert) {
+    if (beendet()) { toast('Die Austragung ist beendet, es kann nichts mehr geändert werden', 4000); aktualisiere(); return; }
     const voll = `stand/${runde().id}/${pfad}`, alt = Stand.hole(voll), a = { [voll]: wert == null ? null : wert };
     if (Stand.gemeinsam) {
       const e = { t: Date.now(), p: pfad, v: ich() }; if (alt != null) e.a = alt; if (wert != null) e.n = wert;
@@ -95,9 +97,9 @@
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(async d => {
       DATEN = d; for (const s of d.sektionen) for (const st of s.strassen) sekVon.set(st, s);
-      Ladung.start({ hausKey, $, esc, dialog, toast, runde, sekStand, teams, teamName, ich, aendere, neueId, zaehle, vor, rollenText, sektionen: DATEN.sektionen });
-      Chef.start({ vorjahr, VORJAHR, $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, sektionen: DATEN.sektionen });
-      Stand.start(aktualisiere, zeigeZugang, n => toast(`${n === 1 ? 'Eine Änderung wurde' : n + ' Änderungen wurden'} nicht übernommen – die Austragung ist schon abgeschlossen oder die Datenbank-Regeln sind veraltet`, 8000));
+      Ladung.start({ beendet, hausKey, $, esc, dialog, toast, runde, sekStand, teams, teamName, ich, aendere, neueId, zaehle, vor, rollenText, sektionen: DATEN.sektionen });
+      Chef.start({ beendet, vorjahr, VORJAHR, $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, sektionen: DATEN.sektionen });
+      Stand.start(aktualisiere, zeigeZugang, n => toast(`${n === 1 ? 'Eine Änderung wurde' : n + ' Änderungen wurden'} nicht übernommen – die Austragung ist schon beendet oder die Datenbank-Regeln sind veraltet`, 8000));
       const t = hashTeile();
       if (t.code && Stand.gemeinsam) {
         const erg = t.code === Stand.code ? 'ok' : await Stand.setzeCode(t.code);
@@ -151,6 +153,7 @@
     if (SEK) aktualisiereSektion(); else if (!$('start').hidden) zeichneStart();
   }
   function zeigeVerbindung() {
+    document.body.classList.toggle('beendet', !!beendet());
     const s = Stand.status();
     const text = !s.gemeinsam ? 'Nur auf diesem Handy gespeichert'
       : s.offen ? `${s.verbunden ? 'Wird gesendet' : 'Kein Netz'} – ${s.offen} ${s.offen === 1 ? 'Änderung wartet' : 'Änderungen warten'}`
@@ -196,7 +199,7 @@
     $('ich').innerHTML = teamAuswahl(mein, 'bitte wählen');
     $('gesamt').innerHTML = `<div class="g-zahl"><b>${gok}</b> von ${gn} Häusern</div><div class="g-zahl"><b>${gr}</b> von ca. ${rollenText(gb)}</div>
       <div class="mini-balken"><span style="width:${gn ? gok / gn * 100 : 0}%"></span></div>`;
-    $('runde').textContent = runde().name ? `Austragung ${runde().name}` : 'Testlauf – Austragung noch nicht gestartet';
+    $('runde').textContent = runde().name ? `Austragung ${runde().name}${beendet() ? ' · ✓ beendet' : ''}` : 'Testlauf – Austragung noch nicht gestartet';
     $('chef-knopf').hidden = !Stand.chef;
     Ladung.zeichne();
   }
@@ -233,7 +236,7 @@
     dialog(`<h2>Teams</h2>${liste.length ? '' : '<p>Noch keine Teams angelegt.</p>'}
       ${liste.map(t => {
         const sek = DATEN.sektionen.filter(s => sekStand(s.id).team === t.id).map(s => s.id).join(', ');
-        return `<div class="team-zeile"><span><b>${esc(t.name)}</b><br><span class="klein">${sek || 'keine Sektion'}</span></span>${Stand.chef || !Stand.gemeinsam ? `<button class="knopf" data-weg="${esc(t.id)}">Entfernen</button>` : ''}</div>`;
+        return `<div class="team-zeile"><span><b>${esc(t.name)}</b><br><span class="klein">${sek || 'keine Sektion'}</span></span>${(Stand.chef || !Stand.gemeinsam) && !beendet() ? `<button class="knopf" data-weg="${esc(t.id)}">Entfernen</button>` : ''}</div>`;
       }).join('')}
       <form id="t-form"><label class="klein" for="t-namen">Neue Teams, eines pro Zeile</label><textarea id="t-namen" class="feld" rows="3"></textarea>
       <div class="reihe"><button type="button" class="knopf" data-zu>Schließen</button><button class="knopf voll">Hinzufügen</button></div></form>`);
@@ -283,7 +286,7 @@
     $('s-balken').style.width = (z.n ? z.ok / z.n * 100 : 0) + '%';
     $('s-team').textContent = `${SEK.sektionen ? 'Chef' : team || 'Kein Team zugeteilt'} · ${z.rollen}/${rollenText(z.bedarf)}${lad ? ' · ' + lad : ''}`;
     const fremd = mein && team && teamName(mein) !== team;
-    $('s-warnung').hidden = !fremd; if (fremd) $('s-warnung').textContent = `Achtung: Diese Sektion ist ${team} zugeteilt, nicht ${teamName(mein)}.`;
+    $('s-warnung').hidden = !fremd && !beendet(); if (beendet()) $('s-warnung').textContent = 'Die Austragung ist beendet. Es kann nichts mehr geändert werden.'; else if (fremd) $('s-warnung').textContent = `Achtung: Diese Sektion ist ${team} zugeteilt, nicht ${teamName(mein)}.`;
     SEK.strassen.forEach((st, si) => {
       let ok = 0, n = 0;
       st.haeuser.forEach((h, hi) => {
@@ -305,6 +308,7 @@
     });
     zeigeStrassenStand();
     for (const s of SEK.sektionen || []) { const x = zaehle(s); $(`sk-${s.id}`).textContent = `${teamDerSektion(s) || 'kein Team'} · ${x.ok}/${x.n}`; }
+    for (const n of notizen) n.el.readOnly = !!beendet();
     for (const n of notizen) if (document.activeElement !== n.el && !n.timer) n.el.value = sekStand(n.sek.id).notiz || '';
     if (blatt) fuelleBlatt();
   }
@@ -649,7 +653,7 @@
       <button class="menue-punkt" id="m-link">Link zu dieser Sektion schicken</button>`}
       <button class="menue-punkt" id="m-teilen">Rückmeldung an den Verein senden</button>
       <button class="menue-punkt" id="m-hilfe">So funktioniert’s</button>
-      ${Stand.gemeinsam && !Stand.chef ? '' : `<button class="menue-punkt rot" id="m-reset">${alle ? 'Sektion' : 'Alle Häuser dieser Sektion'} zurücksetzen</button>`}
+      ${(Stand.gemeinsam && !Stand.chef) || beendet() ? '' : `<button class="menue-punkt rot" id="m-reset">${alle ? 'Sektion' : 'Alle Häuser dieser Sektion'} zurücksetzen</button>`}
       <button class="menue-punkt" data-zu>Schließen</button>`);
     const id = SEK.id;
     if (!alle) $('m-team').onchange = e => {
