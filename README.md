@@ -60,6 +60,7 @@ Menü ⋯ → **Chef-Bereich**. Das Passwort steht in `zugang/master-passwort.tx
 
 - **Aichhalden gesamt / Rötenberg gesamt:** alle Sektionen eines Ortsteils als eine große Sektion, mit Karte, Liste, Straße für Straße, Abhaken, Rollen und Notizen. Die Straßen haben die Sektionsfarben aus der PDF. Jeder Haken landet in der richtigen Sektion. Auch direkt auf der Startseite, solange der Chef angemeldet ist.
 - **Auswertung:** Häuser, erledigt, offen, Rollen (und Säcke, wenn „Säcke je Rolle“ eingetragen ist) je Sektion und Straße. Zum Drucken oder als Excel-Datei (CSV), auch für archivierte Jahre.
+- **Rangliste:** alle Teams nach Punkten auf einer A4-Seite, zum Drucken, als PDF oder als Text zum Teilen (z. B. WhatsApp), auch für archivierte Jahre. Siehe unten.
 - **Letzte Änderungen:** einzelne Änderungen oder alles ab einem Zeitpunkt zurücknehmen.
 - **Sicherungen:** entstehen automatisch vor jedem Eingriff und lassen sich wiederherstellen.
 - **Zurücksetzen:** eine Sektion oder alles.
@@ -68,6 +69,14 @@ Menü ⋯ → **Chef-Bereich**. Das Passwort steht in `zugang/master-passwort.tx
 Neues Passwort: `tools\regeln-erzeugen.ps1 -NeuesPasswort`, danach die Regeln in Firebase neu veröffentlichen (Schritt 3 unten).
 
 Aufbau und Schnittstellen: `docs/architektur.html` oder `docs/Architektur.pdf`.
+
+### Rangliste: Formel und Streckenfaktor
+
+**Punkte = (erledigte Häuser + Rollen) × Streckenfaktor**, je Sektion gerechnet und je Team addiert. Gewertet wird das Team, dem die Sektion zugeteilt ist.
+
+**Streckenfaktor = 1 + 2 × km ÷ Häuser.** Ein Kilometer zählt damit so viel wie zwei Häuser (Annahme: 1 km etwa 2 Minuten, ein Haus etwa 1 Minute). Die Kilometer sind die geschätzte kürzeste Runde ab Ortsmitte (Kirchplatz Aichhalden bzw. Kirchgasse Rötenberg) zu allen Häusern und zurück, auf dem Straßennetz von OpenStreetMap.
+
+Kilometer und Faktoren stehen in `app/strecken.js` und dürfen dort von Hand geändert werden. Haben sich Sektionen oder Häuser geändert, erst `PDF erzeugen.bat`, dann `tools\strecken-berechnen.ps1` starten. Das überschreibt Änderungen von Hand. Startpunkt und Gewicht je Kilometer stehen oben im Skript.
 
 ### Gemeinsamer Stand (Datenbank)
 
@@ -120,6 +129,7 @@ gelber_sack/
 │   ├── index.html, app.js, app.css, sw.js, Icons
 │   ├── stand.js           gemeinsamer Stand (Teams, Haken, Rollen)
 │   ├── chef.js            Chef-Bereich (Auswertung, Rückgängig, neues Jahr)
+│   ├── strecken.js        Kilometer und Streckenfaktor je Sektion (Rangliste)
 │   ├── anleitung.html     Anleitung mit Bildern (bilder/)
 │   ├── config.js          Adresse der Datenbank
 │   ├── daten.json         Sektionen, Straßen, Häuser (von pdf-erzeugen.ps1 erzeugt)
@@ -128,6 +138,7 @@ gelber_sack/
 ├── tools/
 │   ├── regeln-erzeugen.ps1  Datenbank-Regeln und Master-Passwort
 │   ├── pdf-erzeugen.ps1   PDF-Generator (schreibt auch app/daten.json)
+│   ├── strecken-berechnen.ps1  Kilometer und Streckenfaktor neu berechnen
 │   ├── karte-laden.ps1    OpenStreetMap-Daten neu laden
 │   ├── hauskoordinaten-laden.ps1   amtliche Hauskoordinaten neu laden
 │   ├── kataster-laden.ps1          Kataster (Gebäude, Flächen) neu laden
