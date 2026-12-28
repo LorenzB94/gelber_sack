@@ -30,9 +30,10 @@ $nachweis = -join ($kdf.GetBytes(32) | ForEach-Object { $_.ToString('x2') })
 
 # Der Nachweis zählt nur, wenn er in genau dieser Änderung neu geschrieben wird (t = Serverzeit, vorher ein anderer Wert)
 function Chef($ebenen) { $w = 'newData' + ('.parent()' * $ebenen) + ".child('nachweis')"; "$w.child('p').val() === '$nachweis' && $w.child('t').val() === now && root.child('nachweis/t').val() !== now" }
-# Nur das laufende Jahr ist änderbar, und nur solange der Chef die Austragung nicht beendet hat
+# Nur das laufende Jahr ist änderbar, und nur solange der Chef nicht gestoppt oder die Austragung beendet hat
+$offen = "!root.child('raum/$code/gesperrt').exists()"
 $jahrLaeuft = "(root.child('raum/$code/runde/id').val() === `$jahr || (`$jahr === 'start' && !root.child('raum/$code/runde').exists()))"
-$jahrAktiv = "!root.child('raum/$code/beendet').child(`$jahr).exists() && $jahrLaeuft"
+$jahrAktiv = "!root.child('raum/$code/beendet').child(`$jahr).exists() && $offen && $jahrLaeuft"
 $regeln = @"
 {
   "rules": {
@@ -50,7 +51,7 @@ $regeln = @"
         },
         "teams": {
           "`$team": {
-            ".write": "!data.exists() && newData.exists()",
+            ".write": "$offen && !data.exists() && newData.exists()",
             ".validate": "newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 60"
           }
         },

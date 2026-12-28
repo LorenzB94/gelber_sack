@@ -25,8 +25,10 @@ window.Chef = (function () {
     };
   }
   function menue() {
-    const r = G.runde(), zu = G.beendet();
-    G.dialog(`<h2>Chef-Bereich</h2><p>${G.esc(jahrName(r))}${zu ? ` · beendet am ${zeit(zu)}` : ''}</p>
+    const r = G.runde(), zu = G.beendet(), stopp = G.gesperrt();
+    const neu = '<button class="menue-punkt" id="c-jahr">🆕 Neue Austragung starten</button>';
+    G.dialog(`<h2>Chef-Bereich</h2><p>${G.esc(jahrName(r))}${zu ? ` · beendet am ${zeit(zu)}` : stopp ? ` · <b class="be-warn">gestoppt seit ${zeit(stopp)}</b>` : ''}</p>
+      ${zu ? neu : `<button class="gross-knopf c-stopp${stopp ? '' : ' an'}" id="c-stopp">${stopp ? '▶ Weiter: Änderungen wieder erlauben' : '⏸ Stopp: Änderungen sperren'}</button>`}
       <button class="menue-punkt" id="c-ort-a">🗺 Aichhalden gesamt (Karte und Liste)</button>
       <button class="menue-punkt" id="c-ort-r">🗺 Rötenberg gesamt (Karte und Liste)</button>
       <button class="menue-punkt" id="c-bericht">🖨 Auswertung ansehen und drucken</button>
@@ -36,12 +38,17 @@ window.Chef = (function () {
       <button class="menue-punkt" id="c-sicherung">🗄 Sicherungen und Wiederherstellen</button>
       <button class="menue-punkt" id="c-teams">Teams anlegen und entfernen</button>
       <button class="menue-punkt rot" id="c-reset">Sektion oder alles zurücksetzen</button>`}
-      <button class="menue-punkt rot" id="c-jahr">Neues Jahr starten</button>
+      ${zu ? '' : neu}
       <button class="menue-punkt" id="c-ab">Abmelden</button>
       <button class="menue-punkt" data-zu>Schließen</button>`);
     const ort = name => () => { G.dialogZu(); location.hash = name; };
-    const k = { 'c-ort-a': ort('Aichhalden'), 'c-ort-r': ort('Rötenberg'), 'c-bericht': () => { G.dialogZu(); bericht(); }, 'c-rang': () => { G.dialogZu(); bericht('', true); }, 'c-ende': zu ? wiederOeffnen : beenden, 'c-protokoll': protokoll, 'c-sicherung': sicherungen, 'c-teams': G.verwalteTeams, 'c-reset': () => zuruecksetzen(''), 'c-jahr': neuesJahr, 'c-ab': () => { Stand.chefAbmelden(); G.dialogZu(); G.zeigeStart(); G.toast('Abgemeldet'); } };
+    const k = { 'c-ort-a': ort('Aichhalden'), 'c-ort-r': ort('Rötenberg'), 'c-bericht': () => { G.dialogZu(); bericht(); }, 'c-rang': () => { G.dialogZu(); bericht('', true); }, 'c-stopp': e => stoppe(e.target, !stopp), 'c-ende': zu ? wiederOeffnen : beenden, 'c-protokoll': protokoll, 'c-sicherung': sicherungen, 'c-teams': G.verwalteTeams, 'c-reset': () => zuruecksetzen(''), 'c-jahr': neuesJahr, 'c-ab': () => { Stand.chefAbmelden(); G.dialogZu(); G.zeigeStart(); G.toast('Abgemeldet'); } };
     for (const id in k) if (G.$(id)) G.$(id).onclick = k[id]; // nach dem Beenden fehlen die Punkte, die etwas ändern
+  }
+  /** Stopp gilt für alle Handys sofort, auch in der Datenbank. Chat und Live-Standort laufen weiter */
+  async function stoppe(b, an) {
+    if (an && b.dataset.sicher !== '1') { b.dataset.sicher = '1'; b.textContent = 'Wirklich für alle stoppen?'; return; }
+    if (await tue(b, () => Stand.chefSchreibe({ gesperrt: an ? Date.now() : null }), an ? 'Gestoppt – niemand kann mehr etwas ändern' : 'Weiter geht’s – Änderungen sind wieder erlaubt')) G.dialogZu();
   }
   const zurueckKnopf = () => { G.$('c-zurueck').onclick = menue; };
 
@@ -170,7 +177,7 @@ window.Chef = (function () {
       if (await tue(b, async () => {
         if (Stand.status().offen) throw new Error('Dieses Handy hat noch nicht alles gesendet');
         if ((await offeneSektionen()).length) throw new Error('Inzwischen ist wieder ein Haus offen');
-        await Stand.chefSchreibe(Object.assign(await sicherungsEintrag('beim Beenden der Austragung'), { [`beendet/${G.runde().id}`]: Date.now() }));
+        await Stand.chefSchreibe(Object.assign(await sicherungsEintrag('beim Beenden der Austragung'), { [`beendet/${G.runde().id}`]: Date.now(), gesperrt: null }));
       }, 'Austragung beendet')) { G.dialogZu(); bericht(); }
     };
   }
@@ -181,20 +188,23 @@ window.Chef = (function () {
     G.$('c-ja').onclick = async e => { if (await tue(e.target, () => Stand.chefSchreibe({ [`beendet/${G.runde().id}`]: null }), 'Austragung wieder offen')) G.dialogZu(); };
   }
 
-  // ------------------------------------------------------------ Neues Jahr
+  // ------------------------------------------------------------ Neue Austragung (eine je Jahr)
   function neuesJahr() {
     const r = G.runde(), d = new Date();
-    G.dialog(`<h2>Neues Jahr starten</h2>
+    // Läuft das heutige Jahr schon, ist erst das nächste möglich
+    const vorschlag = r.id === 'start' ? '2026-12-28' : +r.id >= d.getFullYear() ? `${+r.id + 1}-12-28` : `${d.getFullYear()}-${zweistellig(d.getMonth() + 1)}-${zweistellig(d.getDate())}`;
+    G.dialog(`<h2>Neue Austragung starten</h2>
+      ${r.name && !G.beendet() ? `<p class="be-warn">Achtung: ${G.esc(jahrName(r))} ist noch nicht beendet.</p>` : ''}
       <p>${G.esc(jahrName(r))} wird ins Archiv gelegt und bleibt dort unveränderlich zum Ausdrucken. Danach stehen alle Häuser auf offen, <b>bei allen Teams</b>. Die Teams bleiben zugeteilt.</p>
       ${r.name && G.VORJAHR.name !== r.name ? `<p class="be-warn">Die Vorgabe in der App stammt noch von ${G.esc(G.VORJAHR.name || 'keinem Jahr')}. Lade die Jahresübersicht herunter und übernimm sie ins Projekt, damit Rollen und fehlende Häuser aus ${G.esc(r.name)} vorgegeben sind.</p><button class="knopf" id="c-md">Jahresübersicht (.md) herunterladen</button>` : ''}
-      <form id="c-form"><label class="klein" for="c-tag">Tag der Austragung</label><input id="c-tag" type="date" class="feld" required value="${r.id === 'start' ? '2026-12-28' : `${d.getFullYear()}-${zweistellig(d.getMonth() + 1)}-${zweistellig(d.getDate())}`}">
+      <form id="c-form"><label class="klein" for="c-tag">Tag der Austragung</label><input id="c-tag" type="date" class="feld" required value="${vorschlag}">
       <p class="z-fehler" id="c-fehler" role="alert"></p>
       <div class="reihe"><button type="button" class="knopf" data-zu>Abbrechen</button><button class="knopf voll" id="c-start">Starten</button></div></form>${ZURUECK}`);
     zurueckKnopf();
     if (G.$('c-md')) G.$('c-md').onclick = () => speichereMd(r.name, mitFehlenden(Stand.hole(`stand/${r.id}`) || {}));
     G.$('c-form').onsubmit = async e => {
       e.preventDefault(); const tag = G.$('c-tag').value, jahr = tag.slice(0, 4), b = G.$('c-start'), f = G.$('c-fehler'); f.textContent = '';
-      if (jahr === r.id) { f.textContent = `Das Jahr ${jahr} läuft bereits. Zum Leeren „Sektion oder alles zurücksetzen“ verwenden.`; return; }
+      if (jahr === r.id) { f.textContent = `Die Austragung ${jahr} gibt es schon, je Jahr ist eine möglich. Zum Leeren „Sektion oder alles zurücksetzen“ verwenden.`; return; }
       if (b.dataset.sicher !== '1') { b.dataset.sicher = '1'; b.textContent = `${jahr} wirklich starten?`; return; }
       const ok = await tue(b, async () => {
         const [da, raum] = await Promise.all([Stand.lade(`archiv/${Stand.code}/${jahr}/id`), Stand.lade(`raum/${Stand.code}`)]);
@@ -202,7 +212,7 @@ window.Chef = (function () {
         const stand = mitFehlenden(((raum || {}).stand || {})[r.id] || {}), ladung = ((raum || {}).ladung || {})[r.id] || null, teams = (raum || {}).teams || {};
         const a = {
           [`/archiv/${Stand.code}/${r.id}`]: { id: r.id, name: r.name || '', proRolle: r.proRolle || null, beendet: G.beendet() || Date.now(), stand, teams, ladung, gespann: ((raum || {}).gespann || {})[r.id] || null, sektionen: auswerten(stand, teams) },
-          [`stand/${r.id}`]: null, [`ladung/${r.id}`]: null, [`beendet/${r.id}`]: null, [`gespann/${r.id}`]: null, [`chat/${r.id}`]: null, standort: null, runde: { id: jahr, name: tag.split('-').reverse().join('.'), proRolle: r.proRolle || null }
+          [`stand/${r.id}`]: null, [`ladung/${r.id}`]: null, [`beendet/${r.id}`]: null, [`gespann/${r.id}`]: null, [`chat/${r.id}`]: null, standort: null, gesperrt: null, runde: { id: jahr, name: tag.split('-').reverse().join('.'), proRolle: r.proRolle || null }
         };
         for (const s of G.sektionen) { const t = (stand[s.id] || {}).team; if (t && teams[t] && !teams[t].weg) a[`stand/${jahr}/${s.id}/team`] = t; }
         await Stand.chefSchreibe(a);

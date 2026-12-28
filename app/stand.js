@@ -8,6 +8,7 @@
  *   stand/<Jahr>/<Sektion>/haus/<Straße|Nr>  { r: Rollen, t: Zeit, v: Team }
  *   ladung/<Jahr>/<id>             { n: Rollen, an: Team, von: Team, t: Zeit, v: Team }  nur an = eingeladen, nur von = zurück ins Lager
  *   gespann/<Jahr>/<id>            { teams: { Team: true }, faktor }  in der Rangliste zusammengelegte Teams
+ *   gesperrt                       Zeit, zu der der Chef auf Stopp gedrückt hat. Solange nimmt die Datenbank nur Chat und Live-Standort an
  *   chat/<Jahr>/<id>               { x: Text, t: Zeit, v: Team, h: Handy, o: { la, lo } }  o = angehängter Ort
  *   standort/<Handy>               { la, lo, g: Genauigkeit in m, t: Zeit, v: Team }  nur wer teilt, nur der letzte Ort
  *   beendet/<Jahr>                Zeit, zu der der Chef die Austragung beendet hat. Danach nimmt die Datenbank keine Haken mehr an
@@ -84,8 +85,15 @@ window.Stand = (function () {
   const absolut = p => p[0] === '/' ? p.slice(1) : `raum/${code}/${p}`;
   const patch = paket => hol(`${DB}/.json?print=silent`, { method: 'PATCH', body: JSON.stringify(paket) });
 
+  /** Während des Stopps bleibt alles außer dem Chat in der Warteschlange und geht erst danach raus */
+  const sendbar = () => Object.keys(warte).filter(p => !basis.gesperrt || p.startsWith('chat/'));
+  /** Hat der Chef gestoppt, ohne dass dieses Handy es schon weiß? Ohne Antwort lieber true, damit nichts verloren geht */
+  async function istGesperrt() {
+    try { const r = await hol(url('/gesperrt')); if (!r.ok) return true; const g = await r.json(); if (g) { basis = setze(basis, 'gesperrt', g); neuRechnen(); } return !!g; } catch (e) { return true; }
+  }
+
   async function sende() {
-    if (!gemeinsam || !code || sendet || abgelehnt || !Object.keys(warte).length) return;
+    if (!gemeinsam || !code || sendet || abgelehnt || !sendbar().length) return;
     sendet = true; let weiter = false;
     const fuer = code;
     /** Liefert 'ok' | 'nein' (Datenbank lehnt ab) | 'spaeter' */
@@ -98,6 +106,7 @@ window.Stand = (function () {
       if (!r.ok && !nein) return 'spaeter';
       if (nein && pfade.length > 1) return 'nein';
       if (nein && await codeGilt() !== true) return 'spaeter';
+      if (nein && !pfade[0].startsWith('chat/') && await istGesperrt()) return 'spaeter';
       for (const p of pfade) {
         if (r.ok && p[0] !== '/' && ereignisse === vorher) basis = setze(basis, p, werte[p]); // sonst kommt der Wert über den Live-Strom
         if (warte[p] && warte[p].n === nummern[p]) delete warte[p];
@@ -106,7 +115,7 @@ window.Stand = (function () {
       return r.ok ? 'ok' : 'nein';
     };
     try {
-      const alle = Object.keys(warte);
+      const alle = sendbar();
       let erg = await schicke(alle);
       if (erg === 'nein' && alle.length > 1 && await codeGilt() === true) {
         // Eine einzelne unzulässige Änderung (z. B. für ein schon abgeschlossenes Jahr) darf die übrigen nicht aufhalten
@@ -119,7 +128,7 @@ window.Stand = (function () {
         }
         if (weg) verworfen(weg);
       } else if (erg === 'nein' && alle.length === 1 && alle[0][0] !== '/') verworfen(1);
-      weiter = erg === 'ok' && Object.keys(warte).length > 0;
+      weiter = erg === 'ok' && sendbar().length > 0;
     } catch (e) { /* kein Netz: bleibt in der Warteschlange */ } finally { sendet = false; }
     melden(); if (weiter) sende();
   }

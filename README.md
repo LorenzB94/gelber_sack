@@ -65,13 +65,14 @@ Menü ⋯ → **Chef-Bereich**. Das Passwort steht in `zugang/master-passwort.tx
 
 - **Aichhalden gesamt / Rötenberg gesamt:** alle Sektionen eines Ortsteils als eine große Sektion, mit Karte, Liste, Straße für Straße, Abhaken, Rollen und Notizen. Die Straßen haben die Sektionsfarben aus der PDF. Jeder Haken landet in der richtigen Sektion. Auch direkt auf der Startseite, solange der Chef angemeldet ist.
 - **Auswertung:** Häuser, erledigt, offen, Rollen (und Säcke, wenn „Säcke je Rolle“ eingetragen ist) je Sektion und Straße. Zum Drucken oder als Excel-Datei (CSV), auch für archivierte Jahre.
+- **⏸ Stopp:** sperrt sofort alle Änderungen auf allen Handys, auch in der Datenbank. Chat und Live-Standort laufen weiter. Haken, die ein Handy ohne Netz noch nicht senden konnte, bleiben dort gespeichert und kommen nach **▶ Weiter** an.
 - **Austragung beenden:** geht erst, wenn in Aichhalden und Rötenberg alle Häuser abgehakt sind. Danach kann niemand mehr etwas ändern und die Auswertung öffnet sich. Nur der Chef kann wieder öffnen.
 - **Rangliste:** alle Teams nach Punkten auf einer A4-Seite, zum Drucken, als PDF oder als Text zum Teilen (z. B. WhatsApp), auch für archivierte Jahre. Siehe unten.
 - **Jahresübersicht (.md):** Knopf in der Auswertung, Rollen je Sektion, Straße und Haus als Vorgabe für das nächste Jahr. Siehe unten.
 - **Letzte Änderungen:** einzelne Änderungen oder alles ab einem Zeitpunkt zurücknehmen.
 - **Sicherungen:** entstehen automatisch vor jedem Eingriff und lassen sich wiederherstellen.
 - **Zurücksetzen:** eine Sektion oder alles.
-- **Neues Jahr starten:** legt das laufende Jahr unveränderlich ins Archiv und beginnt leer. Chat und geteilte Standorte werden dabei gelöscht, nicht archiviert.
+- **Neue Austragung starten:** Datum wählen, fertig. Je Jahr ist eine Austragung möglich. Legt das laufende Jahr unveränderlich ins Archiv und beginnt leer. Chat und geteilte Standorte werden dabei gelöscht, nicht archiviert.
 - **Chat:** Angemeldet kann der Chef einzelne Nachrichten löschen.
 
 Neues Passwort: `tools\regeln-erzeugen.ps1 -NeuesPasswort`, danach die Regeln in Firebase neu veröffentlichen (Schritt 3 unten).
@@ -85,7 +86,7 @@ Jede Austragung ist die Vorgabe für die nächste. Es zählt immer nur das letzt
 1. Nach dem Austragen: Chef-Bereich → Auswertung → **Jahresübersicht (.md)**. Die PDF bleibt der Nachweis zum Abheften.
 2. Die Datei (z. B. `2027_12_28.md`) in den Ordner `fahrer/` legen.
 3. `PDF erzeugen.bat` starten. Das schreibt `app/vorjahr.js` und druckt die Vorgabe auch in die Papierlisten. Nur für die App reicht `tools\vorjahr-uebernehmen.ps1`.
-4. Committen und pushen, danach im Chef-Bereich **Neues Jahr starten**.
+4. Committen und pushen, danach im Chef-Bereich **Neue Austragung starten**.
 
 In den Tabellen heißt `12=2` zwei Rollen bei Nr. 12, `12=0` Haus nicht vorhanden, `12=?` nicht ausgetragen. Die Werte dürfen von Hand geändert werden. Namen und Notizen stehen nicht darin, weil das Repo öffentlich ist.
 

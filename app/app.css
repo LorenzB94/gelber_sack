@@ -233,6 +233,8 @@ a { color: inherit; }
 /* Austragung beendet: nur noch ansehen */
 .beendet .anz button, .beendet #b-rollen, .beendet #b-erledigt, .beendet #b-weg, .beendet #ladung-neu { display: none; }
 .beendet .s-warnung { background: var(--ink); }
+.c-stopp { margin: 4px 0 12px; }
+.c-stopp.an { background: var(--rot); color: #fff; }
 
 /* Rollen im Auto (ladung.js) */
 .ladung { margin-top: 12px; }

@@ -26,6 +26,9 @@
   const hausKey = (st, h) => dbKey(st.name + '|' + h.nr);
   const runde = () => Stand.hole('runde') || { id: 'start', name: '' };
   const beendet = () => Stand.hole(`beendet/${runde().id}`) || 0; // Zeit, zu der der Chef die Austragung beendet hat
+  const gesperrt = () => Stand.hole('gesperrt') || 0; // Zeit, zu der der Chef auf Stopp gedrückt hat
+  /** Warum gerade nichts geändert werden kann, sonst '' */
+  const zuText = () => beendet() ? 'Die Austragung ist beendet. Es kann nichts mehr geändert werden.' : gesperrt() ? 'Der Chef hat gestoppt. Im Moment kann nichts geändert werden.' : '';
   const sekPfad = id => `stand/${runde().id}/${id}`;
   const sekStand = id => Stand.hole(sekPfad(id)) || {};
   const sekVon = new Map();          // Straße -> ihre Sektion, damit Haken auch aus dem Ortsteil in der richtigen Sektion landen
@@ -68,7 +71,7 @@
   function aendere(a) { if (!Stand.schreibe(a)) toast('Speichern auf diesem Gerät nicht möglich'); }
   /** Wert unter stand/<Jahr>/<pfad> ändern und im Protokoll festhalten, damit der Chef es rückgängig machen kann */
   function aendereStand(pfad, wert) {
-    if (beendet()) { toast('Die Austragung ist beendet, es kann nichts mehr geändert werden', 4000); aktualisiere(); return; }
+    if (zuText()) { toast(zuText(), 4000); aktualisiere(); return; }
     const voll = `stand/${runde().id}/${pfad}`, alt = Stand.hole(voll), a = { [voll]: wert == null ? null : wert };
     if (Stand.gemeinsam) {
       const e = { t: Date.now(), p: pfad, v: ich() }; if (alt != null) e.a = alt; if (wert != null) e.n = wert;
@@ -105,8 +108,8 @@
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(async d => {
       DATEN = d; for (const s of d.sektionen) for (const st of s.strassen) sekVon.set(st, s);
-      Ladung.start({ beendet, hausKey, $, esc, dialog, toast, runde, sekStand, teams, teamName, ich, aendere, neueId, zaehle, vor, rollenText, sektionen: DATEN.sektionen });
-      Chef.start({ beendet, vorjahr, VORJAHR, $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, sektionen: DATEN.sektionen });
+      Ladung.start({ zuText, hausKey, $, esc, dialog, toast, runde, sekStand, teams, teamName, ich, aendere, neueId, zaehle, vor, rollenText, sektionen: DATEN.sektionen });
+      Chef.start({ beendet, gesperrt, vorjahr, VORJAHR, $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, sektionen: DATEN.sektionen });
       Chat.start({ handy: HANDY, $, esc, toast, runde, teamName, ich, aendere, neueId, teamAuswahl, waehleIch, routeLink, ortText, woBinIch });
       Standort.start({ handy: HANDY, $, esc, dialog, dialogZu, toast, teamName, ich, beendet, vor, meter, ortText, zeigeOrt, zeigeMich, pruefeOrtung });
       Stand.start(aktualisiere, zeigeZugang, n => toast(`${n === 1 ? 'Eine Änderung wurde' : n + ' Änderungen wurden'} nicht übernommen – die Austragung ist schon beendet oder die Datenbank-Regeln sind veraltet`, 8000));
@@ -167,9 +170,10 @@
     if (SEK) aktualisiereSektion(); else if (!$('start').hidden) zeichneStart();
   }
   function zeigeVerbindung() {
-    document.body.classList.toggle('beendet', !!beendet());
+    document.body.classList.toggle('beendet', !!zuText());
     const s = Stand.status();
     const text = !s.gemeinsam ? 'Nur auf diesem Handy gespeichert'
+      : s.offen && s.verbunden && gesperrt() ? `Gestoppt – ${s.offen} ${s.offen === 1 ? 'Änderung wird' : 'Änderungen werden'} gesendet, sobald es weitergeht`
       : s.offen ? `${s.verbunden ? 'Wird gesendet' : 'Kein Netz'} – ${s.offen} ${s.offen === 1 ? 'Änderung wartet' : 'Änderungen warten'}`
       : s.verbunden ? 'Live – alle Teams sehen denselben Stand' : 'Keine Verbindung – Stand kann veraltet sein';
     const art = !s.gemeinsam ? 'lokal' : s.verbunden && !s.offen ? 'live' : 'warte';
@@ -213,7 +217,7 @@
     $('ich').innerHTML = teamAuswahl(mein, 'bitte wählen');
     $('gesamt').innerHTML = `<div class="g-zahl"><b>${gok}</b> von ${gn} Häusern</div><div class="g-zahl"><b>${gr}</b> von ca. ${rollenText(gb)}</div>
       <div class="mini-balken"><span style="width:${gn ? gok / gn * 100 : 0}%"></span></div>`;
-    $('runde').textContent = runde().name ? `Austragung ${runde().name}${beendet() ? ' · ✓ beendet' : ''}` : 'Testlauf – Austragung noch nicht gestartet';
+    $('runde').textContent = runde().name ? `Austragung ${runde().name}${beendet() ? ' · ✓ beendet' : gesperrt() ? ' · ⏸ gestoppt' : ''}` : `Testlauf – Austragung noch nicht gestartet${gesperrt() ? ' · ⏸ gestoppt' : ''}`;
     $('chef-knopf').hidden = !Stand.chef; Standort.zeichne();
     Ladung.zeichne();
   }
@@ -238,6 +242,7 @@
   function legeTeamAn(name) {
     name = name.trim().slice(0, 60); if (!name) return null;
     const da = teams().find(t => t.name.toLowerCase() === name.toLowerCase()); if (da) return da.id;
+    if (gesperrt()) { toast(zuText(), 4000); return null; }
     const id = neueId('t'); aendere({ [`teams/${id}`]: { name } }); return id;
   }
   function neuesTeam(danach) {
@@ -305,7 +310,7 @@
     $('s-balken').style.width = (z.n ? z.ok / z.n * 100 : 0) + '%';
     $('s-team').textContent = `${SEK.sektionen ? 'Chef' : team || 'Kein Team zugeteilt'} · ${z.rollen}/${rollenText(z.bedarf)}${lad ? ' · ' + lad : ''}`;
     const fremd = mein && team && teamName(mein) !== team;
-    $('s-warnung').hidden = !fremd && !beendet(); if (beendet()) $('s-warnung').textContent = 'Die Austragung ist beendet. Es kann nichts mehr geändert werden.'; else if (fremd) $('s-warnung').textContent = `Achtung: Diese Sektion ist ${team} zugeteilt, nicht ${teamName(mein)}.`;
+    $('s-warnung').hidden = !fremd && !zuText(); if (zuText()) $('s-warnung').textContent = zuText(); else if (fremd) $('s-warnung').textContent = `Achtung: Diese Sektion ist ${team} zugeteilt, nicht ${teamName(mein)}.`;
     SEK.strassen.forEach((st, si) => {
       let ok = 0, n = 0;
       st.haeuser.forEach((h, hi) => {
@@ -327,7 +332,7 @@
     });
     zeigeStrassenStand();
     for (const s of SEK.sektionen || []) { const x = zaehle(s); $(`sk-${s.id}`).textContent = `${teamDerSektion(s) || 'kein Team'} · ${x.ok}/${x.n}`; }
-    for (const n of notizen) n.el.readOnly = !!beendet();
+    for (const n of notizen) n.el.readOnly = !!zuText();
     for (const n of notizen) if (document.activeElement !== n.el && !n.timer) n.el.value = sekStand(n.sek.id).notiz || '';
     if (blatt) fuelleBlatt();
   }

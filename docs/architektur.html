@@ -60,13 +60,14 @@ li { margin: 5px 0; max-width: 78ch; }
 <li>Alle anderen Handys bekommen die Änderung über die offene Live-Verbindung. Haken zwei Teams dasselbe Haus ab, gilt die zuletzt eingetroffene Änderung.</li></ol>
 
 <h2>Eine Datenbank pro Jahr</h2>
-<p>Der kostenlose Firebase-Tarif erlaubt eine Datenbank je Projekt. Deshalb hat jedes Jahr darin einen eigenen, getrennten Bereich. „Neues Jahr starten“ verschiebt das alte Jahr in einem Zug ins Archiv. Archivierte Jahre kann über die App niemand mehr ändern, auch der Chef nicht.</p>
+<p>Der kostenlose Firebase-Tarif erlaubt eine Datenbank je Projekt. Deshalb hat jedes Jahr darin einen eigenen, getrennten Bereich. „Neue Austragung starten“ verschiebt das alte Jahr in einem Zug ins Archiv. Archivierte Jahre kann über die App niemand mehr ändern, auch der Chef nicht.</p>
 <pre>raum/&lt;Zugangscode&gt;/runde                      { id: "2026", name: "28.12.2026", proRolle }
 raum/&lt;Zugangscode&gt;/teams/&lt;id&gt;                 { name }
 raum/&lt;Zugangscode&gt;/stand/2026/A01/team        Team-Id
 raum/&lt;Zugangscode&gt;/stand/2026/A01/notiz       Text
 raum/&lt;Zugangscode&gt;/stand/2026/A01/haus/&lt;Straße|Nr&gt;   { r: Rollen, t: Zeit, v: Team }
 raum/&lt;Zugangscode&gt;/beendet/2026               Zeit, ab dann nimmt die Datenbank für das Jahr nichts mehr an
+raum/&lt;Zugangscode&gt;/gesperrt                   Zeit des Stopps, fehlt im Normalbetrieb
 raum/&lt;Zugangscode&gt;/ladung/2026/&lt;id&gt;           { n: Rollen, an: Team, von: Team, t, v }  eingeladen, abgegeben, zurück
 raum/&lt;Zugangscode&gt;/chat/2026/&lt;id&gt;             { x: Text, t, v: Team, h: Handy, o: Ort }  im neuen Jahr gelöscht
 raum/&lt;Zugangscode&gt;/standort/&lt;Handy&gt;           { la, lo, g: Genauigkeit, t, v: Team }  nur nach Freigabe
@@ -80,6 +81,7 @@ archiv/&lt;Zugangscode&gt;/&lt;Jahr&gt;                   abgeschlossen, mit fer
 <tr><td>Haus abhaken, einzelnen Haken zurücknehmen, Team anlegen, Notiz, Rollen im Auto</td><td>nein</td><td>ja, nur im laufenden Jahr</td><td>ja</td></tr>
 <tr><td>Chat lesen und schreiben, geteilte Standorte sehen</td><td>nein</td><td>ja, Chat auch nach dem Beenden</td><td>ja, kann Nachrichten löschen</td></tr>
 <tr><td>Ganzer Ortsteil als eine Sektion, Auswertung, Rangliste</td><td>nein</td><td>nein, in der App ausgeblendet</td><td>ja</td></tr>
+<tr><td>Stopp und Weiter (sperrt alle Änderungen außer Chat und Standort)</td><td>nein</td><td>nein</td><td>ja</td></tr>
 <tr><td>Austragung beenden und wieder öffnen</td><td>nein</td><td>nein</td><td>ja</td></tr>
 <tr><td>Team entfernen, Sicherung wiederherstellen, neues Jahr</td><td>nein</td><td>nein</td><td>ja</td></tr>
 <tr><td>Archiv ändern</td><td>nein</td><td>nein</td><td>nein</td></tr></table>
