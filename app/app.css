@@ -123,8 +123,7 @@ a { color: inherit; }
 .str-label::before { display: none; }
 .standort { width: 18px; height: 18px; border-radius: 50%; background: #2b7bff; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(43, 123, 255, .35); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-/* visibility statt display: Leaflet misst die Schilder beim Platzieren, sonst sitzen die Nummern neben dem Haus */
-.z-klein .hnr-label { visibility: hidden; }
+/* visibility statt display: Leaflet misst die Schilder beim Platzieren */
 .z-mini .str-label { visibility: hidden; }
 #karte-box.eine .str-label { pointer-events: none; } /* Häuser unter dem Straßenschild bleiben antippbar */
 
@@ -213,29 +212,24 @@ a { color: inherit; }
 .b-navi { font-size: 13px; font-weight: 600; color: var(--grau); margin: 14px 0 -4px; }
 @media screen and (max-width: 480px) { .bericht table { font-size: 13px; } .bericht th, .bericht td { padding: 5px 3px; } .bericht th { font-size: 11px; } }
 
-/* Chef: Gesamtübersicht */
-.uebersicht { display: flex; flex-direction: column; height: 100dvh; }
-.ue-titel { font-weight: 800; font-size: 18px; line-height: 1.2; }
-.uebersicht .leiste .klein { color: var(--ink); }
-.ue-wahl { grid-template-columns: repeat(4, auto); }
-.ue-wahl button { padding: 12px 4px; font-size: 14px; }
-.tabs button[aria-pressed=true] { color: var(--ink); border-bottom-color: var(--gelb); }
-.ue-inhalt { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.ue-box { flex: 3; min-height: 0; position: relative; }
-#ue-karte { position: absolute; inset: 0; background: #e9e6df; z-index: 0; }
-#ue-karte.ue-nah .ue-schild { display: none; }
-#ue-karte.ue-nah .leaflet-tile-pane { filter: grayscale(1) opacity(.85); }
-#ue-karte .str-label { pointer-events: none; }
-#ue-karte .leaflet-tile-pane { filter: grayscale(1) opacity(.55); } /* blass wie in der PDF, damit die Sektionsfarben vorne stehen */
-.ue-legende { flex: 2; min-height: 0; overflow-y: auto; background: var(--weiss); border-top: 1px solid var(--linie); padding: 8px 6px calc(var(--unten) + 12px) 12px; }
-.ue-zeichen { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 6px; }
-.ue-zeichen i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--ink); background: var(--weiss); margin-right: 6px; }
-.ue-zeichen .ue-offen { background: var(--ink); }
-.ue-zeile { display: flex; align-items: center; border-top: 1px solid var(--linie); }
-.ue-zeile > button:first-child { flex: 1; display: flex; align-items: center; gap: 12px; text-align: left; border: 0; background: none; padding: 8px 0; }
-.ue-zeile .mitte { flex: 1; }
-.ue-schild span { display: grid; place-items: center; height: 100%; border: 2px solid #fff; border-radius: 6px; color: #fff; font-weight: 800; font-size: 12px; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
-@media (min-width: 800px) {
-  .ue-inhalt { flex-direction: row; }
-  .ue-legende { flex: 0 0 340px; border-top: 0; border-left: 1px solid var(--linie); }
-}
+/* 0 Rollen: Haus gibt es nicht mehr */
+.haus.weg { background: #e4e2de; border-color: #8a8a8a; border-style: dashed; }
+.haus.weg .kreuz { background: #6b6b6b; border-color: #6b6b6b; }
+.haus.weg .nr { color: #555; text-decoration: line-through; }
+.haus.weg .anz button { border-color: #8a8a8a; }
+.hnr-label.weg { color: #1d1d1d; }
+.b-weg { width: 100%; margin-top: 8px; border-color: var(--linie); }
+
+/* Chef: ganzer Ortsteil als eine Sektion */
+.sek-karte.chef { border: 2px solid var(--ink); }
+.sek-karte.chef .sek-auf { padding-bottom: 12px; }
+.sek-karte.chef .badge { background: var(--ink); color: #fff; }
+.buendel #karte .leaflet-tile-pane { filter: grayscale(1) opacity(.75); } /* blass wie in der PDF, damit die Sektionsfarben vorne stehen */
+.buendel .strasse { content-visibility: auto; contain-intrinsic-size: auto 400px; }
+.sek-schild span { display: grid; place-items: center; height: 100%; border: 2px solid #fff; border-radius: 6px; color: #fff; font-weight: 800; font-size: 12px; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+.sek-kopf { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: none; padding: 18px 2px 4px; }
+.sek-kopf .mitte { flex: 1; }
+.sek-kopf .badge { color: #fff; }
+.notiz label { display: block; font-size: 14px; margin: 10px 0 4px; }
+.buendel .z-mini .str-rand { stroke-width: 5px; }
+.buendel .z-mini .str-farbe { stroke-width: 3.5px; }

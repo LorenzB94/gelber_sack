@@ -1,4 +1,4 @@
-/* Chef-Bereich: Übersichtskarte, Auswertung drucken, Änderungen rückgängig machen, zurücksetzen, Sicherungen, neues Jahr.
+/* Chef-Bereich: Auswertung drucken, Änderungen rückgängig machen, zurücksetzen, Sicherungen, neues Jahr.
  * Alle Eingriffe laufen über Stand.chefSchreibe(): Die Datenbank prüft das Master-Passwort, nicht nur diese Oberfläche. */
 window.Chef = (function () {
   'use strict';
@@ -27,7 +27,8 @@ window.Chef = (function () {
   function menue() {
     const r = G.runde();
     G.dialog(`<h2>Chef-Bereich</h2><p>${G.esc(jahrName(r))}</p>
-      <button class="menue-punkt" id="c-uebersicht">🗺 Übersichtskarte aller Sektionen</button>
+      <button class="menue-punkt" id="c-ort-a">🗺 Aichhalden gesamt (Karte und Liste)</button>
+      <button class="menue-punkt" id="c-ort-r">🗺 Rötenberg gesamt (Karte und Liste)</button>
       <button class="menue-punkt" id="c-bericht">🖨 Auswertung ansehen und drucken</button>
       <button class="menue-punkt" id="c-protokoll">↩ Letzte Änderungen rückgängig machen</button>
       <button class="menue-punkt" id="c-sicherung">🗄 Sicherungen und Wiederherstellen</button>
@@ -36,7 +37,8 @@ window.Chef = (function () {
       <button class="menue-punkt rot" id="c-jahr">Neues Jahr starten</button>
       <button class="menue-punkt" id="c-ab">Abmelden</button>
       <button class="menue-punkt" data-zu>Schließen</button>`);
-    const k = { 'c-uebersicht': uebersicht, 'c-bericht': () => { G.dialogZu(); bericht(); }, 'c-protokoll': protokoll, 'c-sicherung': sicherungen, 'c-teams': G.verwalteTeams, 'c-reset': () => zuruecksetzen(''), 'c-jahr': neuesJahr, 'c-ab': () => { Stand.chefAbmelden(); G.dialogZu(); G.zeigeStart(); G.toast('Abgemeldet'); } };
+    const ort = name => () => { G.dialogZu(); location.hash = name; };
+    const k = { 'c-ort-a': ort('Aichhalden'), 'c-ort-r': ort('Rötenberg'), 'c-bericht': () => { G.dialogZu(); bericht(); }, 'c-protokoll': protokoll, 'c-sicherung': sicherungen, 'c-teams': G.verwalteTeams, 'c-reset': () => zuruecksetzen(''), 'c-jahr': neuesJahr, 'c-ab': () => { Stand.chefAbmelden(); G.dialogZu(); G.zeigeStart(); G.toast('Abgemeldet'); } };
     for (const id in k) G.$(id).onclick = k[id];
   }
   const zurueckKnopf = () => { G.$('c-zurueck').onclick = menue; };
@@ -221,150 +223,5 @@ window.Chef = (function () {
     };
   }
 
-  // ------------------------------------------------------------ Gesamtübersicht (wie die Übersichtsseiten der PDF, aber live)
-  // Gleiche Farben und Reihenfolge wie PALETTE in tools/vorlage/karte.js, damit App und PDF zusammenpassen
-  const FARBEN = ['#e4572e', '#17a398', '#3b6fd6', '#f2a516', '#8e44ad', '#d6336c', '#2a9d3f', '#8c5a2b', '#0f7c99', '#6c757d'];
-  const ANSICHTEN = [['alle', 'Gemeinde'], ['Aichhalden', 'Aichhalden'], ['kern', 'Ortskern'], ['Rötenberg', 'Rötenberg']];
-  const NAH = 16; // ab dieser Zoomstufe Straßennamen, eine Stufe weiter Gebäude mit Hausnummern
-  let ueKarte = null, uePunkte = [], ueSchilder = [], ueNamen = [], ueWahl = 'alle';
-  const farbe = s => FARBEN[G.sektionen.filter(x => x.ortsteil === s.ortsteil).indexOf(s) % FARBEN.length];
-  const ueListe = () => G.sektionen.filter(s => ueWahl === 'alle' || s.ortsteil === (ueWahl === 'kern' ? 'Aichhalden' : ueWahl));
-  const orte = s => s.strassen.flatMap(st => [...st.haeuser.filter(h => h.ll).map(h => h.ll), ...(st.ort ? [st.ort] : [])]);
-  const anteil = (liste, a) => liste.slice().sort((x, y) => x - y)[Math.floor(liste.length * a)];
-
-  /** weiter: Ausschnitt behalten (Rückkehr aus einer Sektion) */
-  function uebersicht(weiter) {
-    if (!Stand.chef) { oeffne(); return; }
-    const $ = G.$; G.dialogZu(); $('start').hidden = true; $('uebersicht').hidden = false; scrollTo(0, 0);
-    if (!ueKarte) baueUebersicht();
-    G.nutzeKarte(ueKarte);
-    if (weiter === true) { ueKarte.invalidateSize({ pan: false }); zeichneUebersicht(); } else zeigeAusschnitt('alle');
-  }
-  function baueUebersicht() {
-    const $ = G.$;
-    ueKarte = L.map('ue-karte', { maxZoom: 20, zoomSnap: 0.25, preferCanvas: true });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> · Häuser © LGL-BW' }).addTo(ueKarte);
-    ueKarte.fitBounds(L.latLngBounds(G.sektionen.flatMap(orte)), { animate: false }); // zuerst der Ausschnitt: Leaflet kann Punkte erst danach umgestalten
-    for (const s of G.sektionen) for (const st of s.strassen) for (const l of st.linien) {
-      L.polyline(l, { color: '#fff', weight: 6, interactive: false }).addTo(ueKarte);
-      L.polyline(l, { color: farbe(s), weight: 4, interactive: false }).addTo(ueKarte);
-    }
-    for (const s of G.sektionen) {
-      for (const st of s.strassen) {
-        if (st.ort) L.circleMarker(st.ort, { radius: 7, color: '#1d1d1d', weight: 1.5, fillColor: farbe(s), fillOpacity: 1 }).on('click', ev => { L.DomEvent.stopPropagation(ev); G.zeigeOrtBlatt(st, s); }).addTo(ueKarte);
-        for (const h of st.haeuser) if (h.ll) {
-          uePunkte.push({ s, st, h, k: G.hausKey(st, h), m: L.circleMarker(h.ll, { radius: 4.5, weight: 1.5, interactive: false }).addTo(ueKarte), sig: null, nah: null });
-        }
-        const lang = st.linien.slice().sort((a, b) => b.length - a.length)[0], ort = lang ? lang[Math.floor(lang.length / 2)] : st.ort || (st.haeuser.find(h => h.ll) || {}).ll;
-        if (ort) ueNamen.push({ ort, name: st.name, nah: null });
-      }
-      const p = orte(s); if (!p.length) continue;
-      const mitte = [anteil(p.map(x => x[0]), 0.5), anteil(p.map(x => x[1]), 0.5)];
-      const linie = L.polyline([mitte, mitte], { color: '#2b2b2b', weight: 1.5, interactive: false }).addTo(ueKarte);
-      const schild = L.marker(mitte, { keyboard: false, title: `${s.id} ${s.titel}`, icon: L.divIcon({ className: 'ue-schild', html: `<span style="background:${farbe(s)}">${G.esc(s.id)}</span>`, iconSize: [36, 20] }) }).on('click', () => zeigeSektion(s)).addTo(ueKarte);
-      ueSchilder.push({ s, mitte, linie, schild });
-    }
-    ordneSchilder(); passePunkteAn();
-    ueKarte.on('zoomend', () => { ordneSchilder(); passePunkteAn(); });
-    ueKarte.on('moveend', zeichneNah);
-    ueKarte.on('dragstart', () => G.folge(false));
-    ueKarte.on('click', tippe);
-    $('ue-standort').onclick = G.zumStandort;
-    $('ue-ganz').onclick = () => zeigeAusschnitt(ueWahl);
-    $('ue-zu').onclick = () => { $('uebersicht').hidden = true; G.zeigeStart(); };
-    $('ue-wahl').innerHTML = ANSICHTEN.map(([id, name]) => `<button data-wahl="${id}">${name}</button>`).join('');
-    $('ue-wahl').onclick = e => { const b = e.target.closest('[data-wahl]'); if (b) zeigeAusschnitt(b.dataset.wahl); };
-    $('ue-legende').onclick = e => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.auf) G.oeffneAusUebersicht(b.dataset.auf); else zeigeSektion(G.sektionen.find(s => s.id === b.dataset.zeige));
-    };
-  }
-  /** Schilder weichen einander aus, eine Linie zeigt auf die Sektion */
-  function ordneSchilder() {
-    const B = 39, H = 23, l = ueSchilder.map(x => { const a = ueKarte.latLngToLayerPoint(x.mitte); return { x, a, p: L.point(a.x, a.y) }; });
-    for (let n = 0; n < 200; n++) {
-      for (const o of l) { o.p.x += (o.a.x - o.p.x) * 0.03; o.p.y += (o.a.y - o.p.y) * 0.03; }
-      for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
-        const p = l[i].p, q = l[j].p, dx = q.x - p.x, dy = q.y - p.y, ox = B - Math.abs(dx), oy = H - Math.abs(dy);
-        if (ox <= 0 || oy <= 0) continue;
-        if (ox < oy) { const m = (dx >= 0 ? ox : -ox) / 2; p.x -= m; q.x += m; } else { const m = (dy >= 0 ? oy : -oy) / 2; p.y -= m; q.y += m; }
-      }
-    }
-    for (const o of l) { const ll = ueKarte.layerPointToLatLng(o.p); o.x.schild.setLatLng(ll); o.x.linie.setLatLngs([o.x.mitte, ll]); }
-  }
-  /** Kleine Punkte in der Gesamtansicht, damit Straßen und Sektionen erkennbar bleiben */
-  function passePunkteAn() {
-    const z = ueKarte.getZoom(), radius = Math.min(7, Math.max(2, (z - 11) * 0.95)), weight = z < 14 ? 0.6 : z < 16 ? 1 : 1.5;
-    for (const p of uePunkte) { p.m.setRadius(radius); p.m.setStyle({ weight }); }
-    ueKarte.getContainer().classList.toggle('ue-nah', z >= NAH);
-    for (const x of ueSchilder) x.linie.setStyle({ opacity: z >= NAH ? 0 : 1 });
-  }
-  /** Herangezoomt wie die Sektionskarte: Gebäude, Hausnummern und Straßennamen, aber nur im sichtbaren Bereich (sonst zu träge) */
-  function zeichneNah() {
-    const z = ueKarte.getZoom(), b = ueKarte.getBounds().pad(0.15);
-    for (const n of ueNamen) {
-      const da = z >= NAH && b.contains(n.ort);
-      if (da && !n.nah) n.nah = L.tooltip({ permanent: true, direction: 'center', className: 'str-label', interactive: false }).setLatLng(n.ort).setContent(G.esc(n.name)).addTo(ueKarte);
-      else if (!da && n.nah) { n.nah.remove(); n.nah = null; }
-    }
-    for (const p of uePunkte) {
-      const da = z >= NAH + 1 && b.contains(p.h.ll);
-      if (da && !p.nah) {
-        p.nah = (p.h.geb ? L.polygon(p.h.geb, { weight: 2 }) : L.circleMarker(p.h.ll, { radius: 8, weight: 2 }))
-          .bindTooltip('', { permanent: true, direction: 'center', className: 'hnr-label', interactive: false })
-          .on('click', ev => { L.DomEvent.stopPropagation(ev); oeffneHaus(p); }).addTo(ueKarte);
-        p.m.remove(); faerbe(p);
-      } else if (!da && p.nah) { p.nah.remove(); p.nah = null; p.m.addTo(ueKarte); }
-    }
-  }
-  function faerbe(p) {
-    const e = G.eintrag(p.k, p.s), f = farbe(p.s);
-    p.m.setStyle({ color: e ? f : '#fff', fillColor: e ? '#fff' : f, fillOpacity: 1 });
-    if (!p.nah) return;
-    p.nah.setStyle({ color: e ? f : '#1d1d1d', fillColor: e ? '#fff' : f, fillOpacity: e ? 0.95 : 0.8 });
-    p.nah.setTooltipContent(e ? `✓ ${G.esc(p.h.nr)}${e.r === 1 ? '' : ` (${e.r})`}` : G.esc(p.h.nr));
-  }
-  /** Tipp auf die Karte: nächstes Haus. Weit weg liegen die Häuser zu dicht zum Treffen, dann erst heranzoomen */
-  function tippe(ev) {
-    let best = null, d = 24;
-    for (const p of uePunkte) { const e = ueKarte.latLngToContainerPoint(p.h.ll).distanceTo(ev.containerPoint); if (e < d) { d = e; best = p; } }
-    G.schliesseBlatt(); if (!best) return;
-    if (ueKarte.getZoom() < NAH) { G.folge(false); ueKarte.setView(best.h.ll, 18, { animate: false }); } else oeffneHaus(best);
-  }
-  function oeffneHaus(p) {
-    G.folge(false); G.zeigeBlatt(p.st, p.h, p.s);
-    // Verdeckt das Fenster das Haus, die Karte so weit hochschieben, dass es sichtbar bleibt
-    const oben = ueKarte.getContainer().getBoundingClientRect().top, y = oben + ueKarte.latLngToContainerPoint(p.h.ll).y, frei = G.$('blatt').getBoundingClientRect().top - 40;
-    if (y > frei) ueKarte.panBy([0, y - Math.max(oben + 40, (oben + frei) / 2)], { animate: false });
-  }
-  const passeEin = (p, rand) => { ueKarte.invalidateSize({ pan: false }); G.schliesseBlatt(); G.folge(false); if (p.length) ueKarte.fitBounds(L.latLngBounds(p), { padding: [rand, rand], maxZoom: 18, animate: false }); };
-  const zeigeSektion = s => passeEin(orte(s), 30);
-  function zeigeAusschnitt(wahl) {
-    ueWahl = wahl; zeichneUebersicht(); G.$('ue-legende').scrollTop = 0;
-    let p = ueListe().flatMap(orte);
-    if (wahl === 'kern') { // wie in der PDF: die mittleren 76 % aller Häuser
-      const b = p.map(x => x[0]), l = p.map(x => x[1]);
-      p = [[anteil(b, 0.12), anteil(l, 0.12)], [anteil(b, 0.88), anteil(l, 0.88)]];
-    }
-    passeEin(p, 24);
-  }
-  function zeichneUebersicht() {
-    const $ = G.$, liste = ueListe(), zahl = n => n.toLocaleString('de-DE');
-    const z = liste.map(s => Object.assign({ s }, G.zaehle(s))), g = z.reduce((a, x) => ({ n: a.n + x.n, ok: a.ok + x.ok, r: a.r + x.rollen }), { n: 0, ok: 0, r: 0 });
-    $('ue-titel').textContent = `Übersicht ${{ alle: 'Gemeinde', kern: 'Ortskern Aichhalden' }[ueWahl] || ueWahl}`;
-    $('ue-summe').textContent = `${ueWahl === 'kern' ? 'Aichhalden: ' : ''}${zahl(g.ok)} von ${zahl(g.n)} Häusern erledigt · ${G.rollenText(g.r)}${Stand.status().verbunden ? '' : ' · keine Verbindung'}`;
-    $('ue-wahl').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.wahl === ueWahl));
-    $('ue-legende').innerHTML = `<p class="klein ue-zeichen"><span><i class="ue-offen"></i>farbig: offen</span><span><i></i>weiß: erledigt</span><span>Haus antippen zum Abhaken</span></p>` + z.map(x => `<div class="ue-zeile">
-      <button data-zeige="${G.esc(x.s.id)}"><span class="badge" style="background:${farbe(x.s)};color:#fff">${G.esc(x.s.id)}</span><span class="mitte"><b>${G.esc(x.s.titel)}</b><br>
-      <span class="klein">${G.esc(G.teamDerSektion(x.s) || 'kein Team')} · ${x.n && x.ok === x.n ? '✓ fertig' : `${x.ok} von ${x.n}`}</span><span class="mini-balken"><span style="width:${x.n ? x.ok / x.n * 100 : 0}%"></span></span></span></button>
-      <button class="icon" data-auf="${G.esc(x.s.id)}" aria-label="Sektion ${G.esc(x.s.id)} öffnen">›</button></div>`).join('');
-    for (const p of uePunkte) {
-      const e = G.eintrag(p.k, p.s), sig = e ? 'r' + e.r : ''; if (p.sig === sig) continue;
-      p.sig = sig; faerbe(p);
-    }
-  }
-  /** Live-Änderung von irgendeinem Handy */
-  function aktualisiere() { if (G && ueKarte && !G.$('uebersicht').hidden) zeichneUebersicht(); }
-
-  return { start(helfer) { G = helfer; }, oeffne, zuruecksetzen, uebersicht, aktualisiere };
+  return { start(helfer) { G = helfer; }, oeffne, zuruecksetzen };
 })();

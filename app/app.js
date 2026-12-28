@@ -8,14 +8,17 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const GELB = '#ffcc00', GRUEN = '#1f9d55', MAX_ROLLEN = 30;
+  // Sektionsfarben wie PALETTE in tools/vorlage/karte.js, damit die Übersicht zur PDF passt
+  const FARBEN = ['#e4572e', '#17a398', '#3b6fd6', '#f2a516', '#8e44ad', '#d6336c', '#2a9d3f', '#8c5a2b', '#0f7c99', '#6c757d'];
 
+  // SEK ist eine Sektion oder für den Chef ein ganzer Ortsteil (dann mit SEK.sektionen, siehe ortsteil())
   let DATEN = null, SEK = null, karte = null, schicht = null;
   const haeuserAufKarte = new Map(); // key -> { form, h, st }
   const gezeigt = new Map();         // key -> zuletzt dargestellter Eintrag, damit nur Geändertes neu gezeichnet wird
   let gruppen = [];                  // je Straße der Sektion eine Kartenebene
   let kartenStr = null;              // Straße, auf die der Kartenausschnitt zuletzt eingestellt wurde
   let nurStr = null;                 // Index der Straße, die allein gezeigt wird, null = ganze Sektion
-  let blatt = null;                  // { st, h, rollen, sek } des offenen Haus-Fensters
+  let blatt = null;                  // { st, h, rollen } des offenen Haus-Fensters
 
   // ------------------------------------------------------------ Stand (Runde, Teams, Häuser)
   const dbKey = s => String(s).replace(/\//g, '_').replace(/[.#$\[\]]/g, '-');
@@ -23,8 +26,16 @@
   const runde = () => Stand.hole('runde') || { id: 'start', name: '' };
   const sekPfad = id => `stand/${runde().id}/${id}`;
   const sekStand = id => Stand.hole(sekPfad(id)) || {};
-  const eintrag = (k, sek = SEK) => (sekStand(sek.id).haus || {})[k];
-  const istErledigt = (k, sek) => !!eintrag(k, sek);
+  const sekVon = new Map();          // Straße -> ihre Sektion, damit Haken auch aus dem Ortsteil in der richtigen Sektion landen
+  const eintrag = (st, h) => (sekStand(sekVon.get(st).id).haus || {})[hausKey(st, h)];
+  const istErledigt = (st, h) => !!eintrag(st, h);
+  const formKey = (st, h) => sekVon.get(st).id + '/' + hausKey(st, h);
+  /** Alle Sektionen eines Ortsteils als eine große Sektion, nur für den Chef */
+  function ortsteil(name) {
+    const l = DATEN.sektionen.filter(s => s.ortsteil === name); if (!Stand.chef || !l.length) return null;
+    return { id: name, titel: `alle ${l.length} Sektionen`, ortsteil: name, sektionen: l, strassen: l.flatMap(s => s.strassen), ohneNr: l.flatMap(s => s.ohneNr || []) };
+  }
+  const farbe = s => FARBEN[DATEN.sektionen.filter(x => x.ortsteil === s.ortsteil).indexOf(s) % FARBEN.length];
   const haushalte = h => Math.min(MAX_ROLLEN, Math.max(1, parseInt(h.hh, 10) || 1));
   const rollenText = n => n === 1 ? '1 Rolle' : `${n} Rollen`;
 
@@ -51,11 +62,13 @@
   const setzeTeam = (id, team) => aendereStand(`${id}/team`, team || null);
 
   function zaehle(sek) {
-    const s = sekStand(sek.id), haus = s.haus || {};
     let n = 0, ok = 0, rollen = 0, zuletzt = 0, wer = '';
-    for (const st of sek.strassen) for (const h of st.haeuser) {
-      n++; const e = haus[hausKey(st, h)]; if (!e) continue;
-      ok++; rollen += +e.r || 0; if (e.t > zuletzt) { zuletzt = e.t; wer = e.v; }
+    for (const st of sek.strassen) {
+      const haus = sekStand(sekVon.get(st).id).haus || {};
+      for (const h of st.haeuser) {
+        n++; const e = haus[hausKey(st, h)]; if (!e) continue;
+        ok++; rollen += +e.r || 0; if (e.t > zuletzt) { zuletzt = e.t; wer = e.v; }
+      }
     }
     return { n, ok, rollen, zuletzt, wer: teamName(wer) };
   }
@@ -73,8 +86,8 @@
   fetch('daten.json', { cache: 'no-cache' })
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(async d => {
-      DATEN = d;
-      Chef.start({ $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, zaehle, teamDerSektion, eintrag, zeigeBlatt, zeigeOrtBlatt, schliesseBlatt, nutzeKarte, folge, zumStandort, oeffneAusUebersicht, sektionen: DATEN.sektionen });
+      DATEN = d; for (const s of d.sektionen) for (const st of s.strassen) sekVon.set(st, s);
+      Chef.start({ $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, sektionen: DATEN.sektionen });
       Stand.start(aktualisiere, zeigeZugang, n => toast(`${n === 1 ? 'Eine Änderung wurde' : n + ' Änderungen wurden'} nicht übernommen – diese Austragung ist schon abgeschlossen`, 8000));
       const t = hashTeile();
       if (t.code && Stand.gemeinsam) {
@@ -107,17 +120,13 @@
   function route() {
     if (!DATEN) return;
     if (!Stand.bereit) { zeigeZugang(); return; }
-    $('zugang').hidden = $('bericht').hidden = $('uebersicht').hidden = true;
-    const sek = DATEN.sektionen.find(s => s.id === hashTeile().id);
-    if (sek) { oeffneSektion(sek); return; }
-    zeigeStart();
-    if (zurUebersicht) { zurUebersicht = false; Chef.uebersicht(true); }
+    $('zugang').hidden = true; $('bericht').hidden = true;
+    const id = hashTeile().id, sek = DATEN.sektionen.find(s => s.id === id) || ortsteil(id);
+    if (sek) oeffneSektion(sek); else zeigeStart();
   }
-  let zurUebersicht = false; // Sektion wurde aus der Übersichtskarte geöffnet: ‹ führt dorthin zurück
-  function oeffneAusUebersicht(id) { zurUebersicht = true; location.hash = id; }
   function zeigeZugang() {
     SEK = null; schliesseBlatt(); dialogZu(); stoppeStandort();
-    $('start').hidden = $('sektion').hidden = $('bericht').hidden = $('uebersicht').hidden = true; $('zugang').hidden = false;
+    $('start').hidden = $('sektion').hidden = $('bericht').hidden = true; $('zugang').hidden = false;
   }
   $('z-form').addEventListener('submit', async e => {
     e.preventDefault(); $('z-fehler').textContent = 'Wird geprüft …';
@@ -130,8 +139,7 @@
   function aktualisiere() {
     if (!DATEN || !Stand.bereit) return;
     zeigeVerbindung();
-    Chef.aktualisiere();
-    if (SEK) aktualisiereSektion(); else if (!$('start').hidden) zeichneStart(); else if (blatt) fuelleBlatt();
+    if (SEK) aktualisiereSektion(); else if (!$('start').hidden) zeichneStart();
   }
   function zeigeVerbindung() {
     const s = Stand.status();
@@ -163,6 +171,7 @@
     for (const ot of ['Aichhalden', 'Rötenberg']) {
       const liste = DATEN.sektionen.filter(s => s.ortsteil === ot); if (!liste.length) continue;
       html += `<div class="ortsteil">Ortsteil ${esc(ot)}</div>`;
+      if (Stand.chef) html += `<div class="sek-karte chef"><button class="sek-auf" data-id="${esc(ot)}"><span class="badge">${esc(ot[0])}</span><span class="mitte"><span class="name">${esc(ot)} gesamt</span><br><span class="klein">Alle ${liste.length} Sektionen als eine, nur für den Chef</span></span><span class="pfeil">›</span></button></div>`;
       for (const s of liste) {
         const z = zaehle(s), tid = teamName(sekStand(s.id).team) ? sekStand(s.id).team : '', fertig = z.n && z.ok === z.n;
         gn += z.n; gok += z.ok; gr += z.rollen;
@@ -250,29 +259,30 @@
 
   // ------------------------------------------------------------ Sektion
   function oeffneSektion(sek) {
-    SEK = sek; nurStr = kartenStr = null; schliesseBlatt(); stoppeStandort(); gezeigt.clear();
+    SEK = sek; nurStr = kartenStr = null; schliesseBlatt(); gezeigt.clear();
     $('start').hidden = true; $('sektion').hidden = false;
     document.title = `${sek.id} ${sek.titel} – Gelbe Säcke`;
-    $('s-titel').textContent = `${sek.id} · ${sek.titel}`;
-    baueListe(); baueKarte(); nutzeKarte(karte); zeigeStrassenwahl(); zeigeTab('karte'); zeigeVerbindung(); aktualisiereSektion();
+    $('s-titel').textContent = `${sek.id} · ${sek.titel}`; $('sektion').classList.toggle('buendel', !!sek.sektionen);
+    baueListe(); baueKarte(); zeigeStrassenwahl(); zeigeTab('karte'); zeigeVerbindung(); aktualisiereSektion();
   }
   $('zurueck').addEventListener('click', () => { location.hash = ''; });
 
   function aktualisiereSektion() {
-    const z = zaehle(SEK), s = sekStand(SEK.id), team = teamDerSektion(SEK), mein = ich();
+    const z = zaehle(SEK), team = SEK.sektionen ? '' : teamDerSektion(SEK), mein = ich();
     $('s-zahl').textContent = `${z.ok} / ${z.n}`;
     $('s-balken').style.width = (z.n ? z.ok / z.n * 100 : 0) + '%';
-    $('s-team').textContent = `${team || 'Kein Team zugeteilt'} · ${rollenText(z.rollen)}`;
+    $('s-team').textContent = `${SEK.sektionen ? 'Chef' : team || 'Kein Team zugeteilt'} · ${rollenText(z.rollen)}`;
     const fremd = mein && team && teamName(mein) !== team;
     $('s-warnung').hidden = !fremd; if (fremd) $('s-warnung').textContent = `Achtung: Diese Sektion ist ${team} zugeteilt, nicht ${teamName(mein)}.`;
     SEK.strassen.forEach((st, si) => {
       let ok = 0;
       st.haeuser.forEach((h, hi) => {
-        const k = hausKey(st, h), e = eintrag(k), sig = e ? 'r' + e.r : ''; if (e) ok++;
+        const k = formKey(st, h), e = eintrag(st, h), sig = e ? 'r' + e.r : ''; if (e) ok++;
         if (gezeigt.get(k) === sig) return;
         gezeigt.set(k, sig);
         const kachel = $(`h-${si}-${hi}`);
-        kachel.classList.toggle('ok', !!e); kachel.querySelector('.kreuz').textContent = e ? '✓' : '';
+        const weg = !!e && !+e.r;
+        kachel.classList.toggle('ok', !!e); kachel.classList.toggle('weg', weg); kachel.querySelector('.kreuz').textContent = weg ? '✕' : e ? '✓' : '';
         kachel.querySelector('.ck').setAttribute('aria-pressed', !!e);
         const r = e ? +e.r || 0 : haushalte(h);
         kachel.querySelector('.hh').hidden = !!e || r === 1;
@@ -284,7 +294,8 @@
       if (st.haeuser.length) { zel.textContent = `${ok}/${st.haeuser.length}`; zel.classList.toggle('fertig', ok === st.haeuser.length); }
     });
     zeigeStrassenStand();
-    const no = $('notiz'); if (document.activeElement !== no && !notizTimer) no.value = s.notiz || '';
+    for (const s of SEK.sektionen || []) { const x = zaehle(s); $(`sk-${s.id}`).textContent = `${teamDerSektion(s) || 'kein Team'} · ${x.ok}/${x.n}`; }
+    for (const n of notizen) if (document.activeElement !== n.el && !n.timer) n.el.value = sekStand(n.sek.id).notiz || '';
     if (blatt) fuelleBlatt();
   }
 
@@ -297,10 +308,12 @@
   $('tab-liste').addEventListener('click', () => { schliesseBlatt(); zeigeTab('liste'); });
 
   // ------------------------------------------------------------ Liste
-  let notizTimer = null;
+  let notizen = []; // { sek, el, timer }, im Ortsteil eine je Sektion
   function baueListe() {
     let html = '';
     SEK.strassen.forEach((st, si) => {
+      const s = sekVon.get(st);
+      if (SEK.sektionen && s.strassen[0] === st) html += `<button class="sek-kopf" data-sek="${esc(s.id)}"><span class="badge" style="background:${farbe(s)}">${esc(s.id)}</span><span class="mitte"><b>${esc(s.titel)}</b><br><span class="klein" id="sk-${esc(s.id)}"></span></span><span aria-hidden="true">📍</span></button>`;
       html += `<div class="strasse" id="str-${si}">
         <div class="str-kopf"><button class="n" data-karte="${si}">${esc(st.name)} <span class="pin" aria-hidden="true">📍</span></button>
           <span class="z" id="z-${si}">${st.haeuser.length ? '' : 'Nummern unbekannt'}</span>
@@ -319,28 +332,33 @@
     });
     html += `<div class="notiz"><h3>Notizen und fehlende Häuser</h3>
       <p>Häuser, die nicht in der Liste stehen, oder Hinweise für den Verein hier eintragen.</p>
-      <textarea id="notiz" maxlength="4000" placeholder="z. B. Hauptstraße 14/1 fehlt, 2 Haushalte"></textarea>
+      ${(SEK.sektionen || [SEK]).map((s, i) => `${SEK.sektionen ? `<label for="notiz-${i}"><b>${esc(s.id)}</b> ${esc(s.titel)}</label>` : ''}<textarea id="notiz-${i}" aria-label="Notiz ${esc(s.id)}" maxlength="4000" placeholder="z. B. Hauptstraße 14/1 fehlt, 2 Haushalte"></textarea>`).join('')}
       <div class="reihe"><button class="knopf voll" id="teilen1">Rückmeldung senden</button></div></div>`;
     $('liste').innerHTML = html;
-    const no = $('notiz'), pfad = `${SEK.id}/notiz`;
-    const sichern = () => { if (!notizTimer) return; clearTimeout(notizTimer); notizTimer = null; aendereStand(pfad, no.value || null); };
-    no.addEventListener('input', () => { clearTimeout(notizTimer); notizTimer = setTimeout(sichern, 800); });
-    no.addEventListener('blur', sichern);
+    notizen = (SEK.sektionen || [SEK]).map((sek, i) => {
+      const n = { sek, el: $(`notiz-${i}`), timer: null };
+      const sichern = () => { if (!n.timer) return; clearTimeout(n.timer); n.timer = null; aendereStand(`${sek.id}/notiz`, n.el.value || null); };
+      n.el.addEventListener('input', () => { clearTimeout(n.timer); n.timer = setTimeout(sichern, 800); });
+      n.el.addEventListener('blur', sichern);
+      return n;
+    });
     $('teilen1').addEventListener('click', teilen);
   }
   $('liste').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset, id = d.ck || d.minus || d.plus || d.info;
+    if (d.sek) { zeigeTab('karte'); zeigeTeil(DATEN.sektionen.find(s => s.id === d.sek)); }
     if (d.karte) { zeigeTab('karte'); waehleStrasse(+d.karte); }
     if (!id) return;
-    const [si, hi] = id.split('-').map(Number), st = SEK.strassen[si], h = st.haeuser[hi], da = eintrag(hausKey(st, h));
+    const [si, hi] = id.split('-').map(Number), st = SEK.strassen[si], h = st.haeuser[hi], da = eintrag(st, h);
     if (d.info) zeigeHausAufKarte(st, h);
     else if (d.ck) trageEin(st, h, da ? null : haushalte(h));
     else if (da) trageEin(st, h, Math.min(MAX_ROLLEN, Math.max(0, (+da.r || 0) + (d.plus ? 1 : -1))));
   });
 
   /** rollen: Anzahl eingeworfener Rollen, null = Haus wieder offen */
-  function trageEin(st, h, rollen, sek = SEK) {
+  function trageEin(st, h, rollen) {
+    const sek = sekVon.get(st);
     aendereStand(`${sek.id}/haus/${hausKey(st, h)}`, rollen == null ? null : { r: rollen, t: Date.now(), v: ich() || sekStand(sek.id).team || '' });
     if (navigator.vibrate) try { navigator.vibrate(rollen == null ? 10 : 30); } catch (e) { /* egal */ }
   }
@@ -353,10 +371,12 @@
         maxZoom: 20, maxNativeZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> · Häuser © LGL-BW'
       }).addTo(karte);
       karte.createPane('strassen').style.zIndex = 390; // unter den Häusern, damit ein Haus immer vor der Straße antippbar ist
-      karte.on('zoomend', zoomKlassen);
+      karte.on('zoomend', () => { zoomKlassen(); ordneSchilder(); });
+      karte.on('moveend', zeigeNummern);
       karte.on('click', schliesseBlatt);
       karte.on('dragstart', () => folge(false));
     }
+    karte.options.zoomSnap = SEK.sektionen ? 0.25 : 1; // Ortsteil: Ausschnitt genauer einpassen
     if (schicht) schicht.remove();
     schicht = L.layerGroup().addTo(karte); haeuserAufKarte.clear();
     gruppen = SEK.strassen.map(() => L.layerGroup().addTo(schicht));
@@ -366,8 +386,8 @@
     SEK.strassen.forEach((st, si) => {
       const ebene = gruppen[si], tipp = ev => { L.DomEvent.stopPropagation(ev); if (nurStr === si) schliesseBlatt(); else waehleStrasse(si); };
       for (const l of st.linien) {
-        L.polyline(l, { pane: 'strassen', color: '#1d1d1d', weight: 9, opacity: 0.85, lineCap: 'round', interactive: false }).addTo(ebene);
-        L.polyline(l, { pane: 'strassen', color: GELB, weight: 6, lineCap: 'round', interactive: false }).addTo(ebene);
+        L.polyline(l, { pane: 'strassen', color: '#1d1d1d', weight: 9, className: 'str-rand', opacity: 0.85, lineCap: 'round', interactive: false }).addTo(ebene);
+        L.polyline(l, { pane: 'strassen', color: SEK.sektionen ? farbe(sekVon.get(st)) : GELB, className: 'str-farbe', weight: 6, lineCap: 'round', interactive: false }).addTo(ebene);
         L.polyline(l, { pane: 'strassen', weight: 30, opacity: 0, lineCap: 'round' }).on('click', tipp).addTo(ebene); // breite, unsichtbare Tippfläche
       }
       const lang = st.linien.slice().sort((a, b) => b.length - a.length)[0];
@@ -380,21 +400,63 @@
     SEK.strassen.forEach((st, si) => { for (const h of st.haeuser) {
       if (!h.ll) continue;
       const form = h.geb ? L.polygon(h.geb, { weight: 1.5 }) : L.circleMarker(h.ll, { radius: 8, weight: 2 });
-      form.bindTooltip(esc(h.nr), { permanent: true, direction: 'center', className: 'hnr-label', interactive: false });
       form.on('click', ev => { L.DomEvent.stopPropagation(ev); zeigeBlatt(st, h); });
       form.addTo(gruppen[si]);
-      const m = { form, h, st }; haeuserAufKarte.set(hausKey(st, h), m); stil(m, null);
+      const m = { form, h, st }; haeuserAufKarte.set(formKey(st, h), m); stil(m, null);
     } });
-    ganzeSektion(); zoomKlassen();
+    baueSchilder(); ganzeSektion(); zoomKlassen(); ordneSchilder(); zeigeNummern();
   }
+  /** Offen gelb, erledigt grün, 0 Rollen (Haus gibt es nicht mehr) grau mit ✕ */
   function stil(m, e) {
-    m.form.setStyle({ color: e ? '#0f5a30' : '#a07c00', fillColor: e ? GRUEN : GELB, fillOpacity: e ? 0.9 : 0.85 });
+    const weg = e && !+e.r;
+    m.form.setStyle({ color: weg ? '#3d3d3d' : e ? '#0f5a30' : '#a07c00', fillColor: weg ? '#9a9a9a' : e ? GRUEN : GELB, fillOpacity: e ? 0.9 : 0.85, dashArray: weg ? '4 3' : null });
     const t = m.form.getTooltip(); if (!t) return;
-    t.setContent(e ? `✓ ${esc(m.h.nr)}${e.r === 1 ? '' : ` (${e.r})`}` : esc(m.h.nr)); const el = t.getElement(); if (el) el.classList.toggle('ok', !!e);
+    t.setContent(weg ? `✕ <s>${esc(m.h.nr)}</s>` : e ? `✓ ${esc(m.h.nr)}${e.r === 1 ? '' : ` (${e.r})`}` : esc(m.h.nr));
+    const el = t.getElement(); if (el) { el.classList.toggle('ok', !!e && !weg); el.classList.toggle('weg', !!weg); }
+  }
+  /** Hausnummern nur herangezoomt und im sichtbaren Bereich, sonst wird ein ganzer Ortsteil auf dem Handy träge */
+  function zeigeNummern() {
+    const nah = karte.getZoom() >= 17, b = karte.getBounds().pad(0.2);
+    for (const m of haeuserAufKarte.values()) {
+      const an = nah && b.contains(m.h.ll), da = !!m.form.getTooltip();
+      if (an && !da) { m.form.bindTooltip(esc(m.h.nr), { permanent: true, direction: 'center', className: 'hnr-label', interactive: false }); stil(m, eintrag(m.st, m.h)); }
+      else if (!an && da) m.form.unbindTooltip();
+    }
+  }
+  // Schilder A01, A02 … in der weiten Ansicht eines Ortsteils. Sie weichen einander aus, eine Linie zeigt auf die Sektion.
+  let schilder = [];
+  function baueSchilder() {
+    schilder = (SEK.sektionen || []).map(s => {
+      const p = s.strassen.flatMap(st => st.haeuser.filter(h => h.ll).map(h => h.ll)), mitte = [0, 1].map(i => p.map(x => x[i]).sort((a, b) => a - b)[p.length >> 1]);
+      const linie = L.polyline([mitte, mitte], { color: '#1d1d1d', weight: 1.5, interactive: false }).addTo(schicht);
+      const schild = L.marker(mitte, { keyboard: false, title: `${s.id} ${s.titel}`, icon: L.divIcon({ className: 'sek-schild', html: `<span style="background:${farbe(s)}">${esc(s.id)}</span>`, iconSize: [36, 20] }) }).on('click', () => zeigeTeil(s)).addTo(schicht);
+      return { mitte, linie, schild };
+    });
+  }
+  function ordneSchilder() {
+    const zeigen = karte.getZoom() < 15 && nurStr == null, B = 39, H = 23, l = schilder.map(x => { const a = karte.latLngToLayerPoint(x.mitte); return { x, a, p: L.point(a.x, a.y) }; });
+    for (let n = 0; zeigen && n < 200; n++) {
+      for (const o of l) { o.p.x += (o.a.x - o.p.x) * 0.03; o.p.y += (o.a.y - o.p.y) * 0.03; }
+      for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+        const p = l[i].p, q = l[j].p, dx = q.x - p.x, dy = q.y - p.y, ox = B - Math.abs(dx), oy = H - Math.abs(dy);
+        if (ox <= 0 || oy <= 0) continue;
+        if (ox < oy) { const m = (dx >= 0 ? ox : -ox) / 2; p.x -= m; q.x += m; } else { const m = (dy >= 0 ? oy : -oy) / 2; p.y -= m; q.y += m; }
+      }
+    }
+    for (const o of l) {
+      const ll = karte.layerPointToLatLng(o.p); o.x.schild.setLatLng(ll); o.x.linie.setLatLngs([o.x.mitte, ll]).setStyle({ opacity: zeigen ? 1 : 0 });
+      const el = o.x.schild.getElement(); if (el) el.hidden = !zeigen; // beim allerersten Ausschnitt noch nicht gezeichnet
+    }
+  }
+  /** Im Ortsteil auf eine Sektion zoomen, damit ihre Häuser antippbar werden */
+  function zeigeTeil(s) {
+    if (nurStr != null) waehleStrasse(null);
+    setTimeout(() => { if (!SEK) return; karte.invalidateSize({ pan: false }); folge(false); karte.fitBounds(L.latLngBounds(s.strassen.flatMap(st => st.haeuser.filter(h => h.ll).map(h => h.ll))), { padding: [20, 20], maxZoom: 18, animate: false }); if (karte.getZoom() < 15) karte.setZoom(15, { animate: false }); }, 0);
   }
   function zoomKlassen() {
     const z = karte.getZoom(), c = karte.getContainer();
     c.classList.toggle('z-klein', z < 17); c.classList.toggle('z-mini', z < 15);
+    for (const m of haeuserAufKarte.values()) if (!m.h.geb) m.form.setRadius(z < 15 ? 3 : 8);
   }
   function ganzeSektion() {
     folge(false);
@@ -415,7 +477,7 @@
   function waehleStrasse(si) {
     nurStr = si; schliesseBlatt(); folge(false);
     gruppen.forEach((g, i) => { if (si == null || i === si) schicht.addLayer(g); else schicht.removeLayer(g); });
-    zeigeStrassenwahl(); $('liste').scrollTop = 0;
+    ordneSchilder(); zeigeStrassenwahl(); $('liste').scrollTop = 0;
     if (!$('karte-box').hidden) passeKarteAn();
   }
   function passeKarteAn() {
@@ -431,12 +493,13 @@
     const eine = nurStr != null;
     $('str-wahl').hidden = !eine; $('karte-box').classList.toggle('eine', eine);
     SEK.strassen.forEach((st, i) => { $(`str-${i}`).hidden = eine && i !== nurStr; });
+    $('liste').querySelectorAll('.sek-kopf').forEach(k => { k.hidden = eine; });
     if (eine) $('sw-name').textContent = SEK.strassen[nurStr].name;
     zeigeStrassenStand();
   }
   function zeigeStrassenStand() {
     if (nurStr == null) return;
-    const st = SEK.strassen[nurStr], n = st.haeuser.length, ok = st.haeuser.filter(h => istErledigt(hausKey(st, h))).length, fertig = n && ok === n;
+    const st = SEK.strassen[nurStr], n = st.haeuser.length, ok = st.haeuser.filter(h => istErledigt(st, h)).length, fertig = n && ok === n;
     $('sw-stand').textContent = `${!n ? 'Nummern unbekannt' : fertig ? '✓ Fertig' : `${ok} von ${n} Häusern`} · Straße ${nurStr + 1} von ${SEK.strassen.length}`;
     $('str-wahl').classList.toggle('fertig', !!fertig);
   }
@@ -486,13 +549,15 @@
     $('b-navi').hidden = $('b-route').hidden = $('b-fuss').hidden = !ll;
     if (ll) { $('b-route').href = routeLink(ll, false); $('b-fuss').href = routeLink(ll, true); }
   }
-  function zeigeBlatt(st, h, sek = SEK) { blatt = { st, h, sek, rollen: haushalte(h) }; fuelleBlatt(); $('b-rollen').hidden = false; $('blatt').hidden = false; }
+  function zeigeBlatt(st, h) { blatt = { st, h, rollen: haushalte(h) }; fuelleBlatt(); $('b-rollen').hidden = false; $('blatt').hidden = false; }
   function fuelleBlatt() {
-    const { st, h, sek } = blatt, e = eintrag(hausKey(st, h), sek), hh = haushalte(h);
+    const { st, h } = blatt, e = eintrag(st, h), hh = haushalte(h), weg = e && !+e.r;
     if (e) blatt.rollen = +e.r || 0;
     $('b-adresse').textContent = `${st.name} ${h.nr}`;
-    const info = SEK ? [] : [esc(`${sek.id} · ${teamDerSektion(sek) || 'kein Team'}`)];
-    if (e) info.push(`<span class="gut">✓ ${rollenText(blatt.rollen)} eingeworfen, ${vor(e.t)}${teamName(e.v) ? ' von ' + esc(teamName(e.v)) : ''}</span>`);
+    const info = [];
+    if (SEK.sektionen) info.push(esc(`${sekVon.get(st).id} · ${teamDerSektion(sekVon.get(st)) || 'kein Team'}`));
+    if (weg) info.push(`<span class="warn">✕ Gibt es nicht mehr (0 Rollen), ${vor(e.t)}${teamName(e.v) ? ' von ' + esc(teamName(e.v)) : ''}</span>`);
+    else if (e) info.push(`<span class="gut">✓ ${rollenText(blatt.rollen)} eingeworfen, ${vor(e.t)}${teamName(e.v) ? ' von ' + esc(teamName(e.v)) : ''}</span>`);
     else if (hh > 1) info.push(`Laut Liste ${hh} Haushalte`);
     if (h.hinweis) info.push(/prüfen/.test(h.hinweis) ? `<span class="warn">${esc(h.hinweis)}</span>` : esc(h.hinweis));
     if (st.bemerkung) info.push(esc(st.bemerkung));
@@ -502,23 +567,24 @@
     $('b-anzahl').textContent = blatt.rollen; $('b-einheit').textContent = blatt.rollen === 1 ? 'Rolle' : 'Rollen';
     $('b-minus').disabled = blatt.rollen <= 0; $('b-plus').disabled = blatt.rollen >= MAX_ROLLEN;
     const b = $('b-erledigt'); b.classList.toggle('ok', !!e);
-    b.textContent = e ? 'Rückgängig machen' : blatt.rollen ? `${rollenText(blatt.rollen)} eingeworfen` : 'Erledigt ohne Rolle';
-    b.onclick = () => { if (e) { blatt.rollen = hh; trageEin(st, h, null, sek); } else trageEin(st, h, blatt.rollen, sek); };
+    b.textContent = e ? 'Rückgängig machen' : blatt.rollen ? `${rollenText(blatt.rollen)} eingeworfen` : '✕ Gibt es nicht mehr (0 Rollen)';
+    b.onclick = () => { if (e) { blatt.rollen = hh; trageEin(st, h, null); } else trageEin(st, h, blatt.rollen); };
+    $('b-weg').hidden = !!weg || (!e && !blatt.rollen); $('b-weg').onclick = () => trageEin(st, h, 0);
     setzeNavi(navZiel(st, h));
     $('b-osm').href = h.ll ? `https://www.openstreetmap.org/?mlat=${h.ll[0]}&mlon=${h.ll[1]}#map=19/${h.ll[0]}/${h.ll[1]}` : st.link;
   }
   function rollenAendern(d) {
     if (!blatt) return;
     blatt.rollen = Math.min(MAX_ROLLEN, Math.max(0, blatt.rollen + d));
-    if (istErledigt(hausKey(blatt.st, blatt.h), blatt.sek)) trageEin(blatt.st, blatt.h, blatt.rollen, blatt.sek); else fuelleBlatt();
+    if (istErledigt(blatt.st, blatt.h)) trageEin(blatt.st, blatt.h, blatt.rollen); else fuelleBlatt();
   }
   $('b-minus').addEventListener('click', () => rollenAendern(-1));
   $('b-plus').addEventListener('click', () => rollenAendern(1));
-  function zeigeOrtBlatt(st, sek) { // sek nur aus der Übersichtskarte
-    blatt = null; $('b-rollen').hidden = true;
+  function zeigeOrtBlatt(st) {
+    blatt = null; $('b-rollen').hidden = $('b-weg').hidden = true;
     $('b-adresse').textContent = st.name;
     $('b-info').innerHTML = esc(st.bemerkung || 'Wohnplatz ohne bekannte Hausnummern – Häuser in den Notizen eintragen.');
-    const b = $('b-erledigt'); b.textContent = sek ? `Sektion ${sek.id} öffnen` : 'Zur Liste'; b.classList.remove('ok'); b.onclick = () => { schliesseBlatt(); if (sek) oeffneAusUebersicht(sek.id); else zeigeTab('liste'); };
+    const b = $('b-erledigt'); b.textContent = 'Zur Liste'; b.classList.remove('ok'); b.onclick = () => { schliesseBlatt(); zeigeTab('liste'); };
     setzeNavi(st.ort); $('b-osm').href = st.link;
     $('blatt').hidden = false;
   }
@@ -527,24 +593,22 @@
 
   // ------------------------------------------------------------ Standort
   // ◎ zentriert immer auf den eigenen Standort und folgt ihm, bis jemand die Karte verschiebt. Aus geht er beim Verlassen der Sektion.
-  let ortKarte = null; // Karte, auf der der Standort gezeigt wird: Sektion oder Übersicht des Chefs
-  function nutzeKarte(k) { ortKarte = k; }
   let punkt = null, kreis = null, wache = null, position = null, folgt = false;
   function stoppeStandort() {
     if (wache != null) navigator.geolocation.clearWatch(wache);
     wache = null; position = null; if (punkt) { punkt.remove(); kreis.remove(); punkt = kreis = null; } folge(false);
   }
-  function folge(an) { folgt = an; for (const id of ['k-standort', 'ue-standort']) { $(id).classList.toggle('aktiv', an); $(id).classList.toggle('an', wache != null && !an); } }
-  function zentriere() { ortKarte.setView(position, Math.max(ortKarte.getZoom(), 17)); }
+  function folge(an) { folgt = an; $('k-standort').classList.toggle('aktiv', an); $('k-standort').classList.toggle('an', wache != null && !an); }
+  function zentriere() { karte.setView(position, Math.max(karte.getZoom(), 17)); }
   function starteWache() {
     if (wache != null) navigator.geolocation.clearWatch(wache);
     wache = navigator.geolocation.watchPosition(p => {
       const erst = !position; position = [p.coords.latitude, p.coords.longitude];
       if (!punkt) {
-        kreis = L.circle(position, { radius: p.coords.accuracy, color: '#2b7bff', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(ortKarte);
-        punkt = L.marker(position, { icon: L.divIcon({ className: '', html: '<div class="standort"></div>', iconSize: [18, 18] }), interactive: false }).addTo(ortKarte);
+        kreis = L.circle(position, { radius: p.coords.accuracy, color: '#2b7bff', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(karte);
+        punkt = L.marker(position, { icon: L.divIcon({ className: '', html: '<div class="standort"></div>', iconSize: [18, 18] }), interactive: false }).addTo(karte);
       } else { punkt.setLatLng(position); kreis.setLatLng(position).setRadius(p.coords.accuracy); }
-      if (folgt) { if (erst) zentriere(); else ortKarte.panTo(position); }
+      if (folgt) { if (erst) zentriere(); else karte.panTo(position); }
       if (erst && p.coords.accuracy > 100) toast(`Standort noch ungenau (± ${Math.round(p.coords.accuracy)} m), wird gleich besser`, 4000);
       if (blatt) fuelleBlatt();
     }, e => {
@@ -552,12 +616,11 @@
       else if (!position) toast('Noch kein GPS-Empfang, Suche läuft weiter …', 4000);
     }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
   }
-  $('k-standort').addEventListener('click', zumStandort);
-  function zumStandort() {
+  $('k-standort').addEventListener('click', () => {
     if (!navigator.geolocation) { toast('Standort wird von diesem Gerät nicht unterstützt'); return; }
     if (wache == null) starteWache();
     folge(true); if (position) zentriere(); else toast('Standort wird gesucht …');
-  }
+  });
   // Handys halten die Ortung im Hintergrund an (z. B. während die Navi-App offen ist): beim Zurückkommen neu starten
   document.addEventListener('visibilitychange', () => { if (!document.hidden && wache != null) starteWache(); });
 
@@ -566,25 +629,25 @@
   function dialogZu() { $('dialog').hidden = true; }
   $('dialog').addEventListener('click', e => { if (e.target === $('dialog') || e.target.closest('[data-zu]')) dialogZu(); });
   $('menue').addEventListener('click', () => {
-    const z = zaehle(SEK), tid = sekStand(SEK.id).team;
+    const z = zaehle(SEK), alle = !!SEK.sektionen, tid = alle ? '' : sekStand(SEK.id).team;
     dialog(`<h2>${esc(SEK.id)} · ${esc(SEK.titel)}</h2>
       <p>${z.ok} von ${z.n} Häusern erledigt · ${rollenText(z.rollen)}</p>
-      <label class="team-wahl gross"><span>Team</span><select id="m-team">${teamAuswahl(tid, SEK.team || 'noch niemand')}</select></label>
-      <button class="menue-punkt" id="m-link">Link zu dieser Sektion schicken</button>
+      ${alle ? '' : `<label class="team-wahl gross"><span>Team</span><select id="m-team">${teamAuswahl(tid, SEK.team || 'noch niemand')}</select></label>
+      <button class="menue-punkt" id="m-link">Link zu dieser Sektion schicken</button>`}
       <button class="menue-punkt" id="m-teilen">Rückmeldung an den Verein senden</button>
       <button class="menue-punkt" id="m-hilfe">So funktioniert’s</button>
-      ${Stand.gemeinsam && !Stand.chef ? '' : '<button class="menue-punkt rot" id="m-reset">Alle Häuser dieser Sektion zurücksetzen</button>'}
+      ${Stand.gemeinsam && !Stand.chef ? '' : `<button class="menue-punkt rot" id="m-reset">${alle ? 'Sektion' : 'Alle Häuser dieser Sektion'} zurücksetzen</button>`}
       <button class="menue-punkt" data-zu>Schließen</button>`);
     const id = SEK.id;
-    $('m-team').onchange = e => {
+    if (!alle) $('m-team').onchange = e => {
       const wert = e.target.value;
       if (wert === '+') neuesTeam(t => setzeTeam(id, t)); else { setzeTeam(id, wert); dialogZu(); }
     };
-    $('m-link').onclick = () => { dialogZu(); linkTeilen(id); };
+    if (!alle) $('m-link').onclick = () => { dialogZu(); linkTeilen(id); };
     $('m-teilen').onclick = () => { dialogZu(); teilen(); };
     $('m-hilfe').onclick = hilfe;
     if ($('m-reset')) $('m-reset').onclick = () => {
-      if (Stand.gemeinsam) { Chef.zuruecksetzen(id); return; }
+      if (Stand.gemeinsam) { Chef.zuruecksetzen(alle ? SEK.sektionen[0].id : id); return; }
       dialog(`<h2>Wirklich zurücksetzen?</h2><p>Alle Haken der Sektion ${esc(id)} werden gelöscht. Die Notizen bleiben.</p>
       <div class="reihe"><button class="knopf" data-zu>Abbrechen</button><button class="knopf voll" id="m-ja">Zurücksetzen</button></div>`);
       $('m-ja').onclick = () => {
@@ -597,7 +660,7 @@
     dialog(`<h2>So funktioniert’s</h2>
       <p><b>Karte:</b> Gelb sind die Straßen und Häuser deiner Sektion. Haus antippen, Rollen einstellen, „eingeworfen“ drücken. Erledigte Häuser werden grün.</p>
       <p><b>Straße für Straße:</b> Straße auf der Karte antippen, dann ist nur noch sie zu sehen, auch in der Liste. Mit ‹ und › zur nächsten, mit „Alle“ zurück zur ganzen Sektion.</p>
-      <p><b>Rollen:</b> Wohnen mehrere Familien im Haus, mit <b>+</b> die Zahl erhöhen. Das geht auch noch nach dem Abhaken. 0 heißt: erledigt, aber nichts eingeworfen.</p>
+      <p><b>Rollen:</b> Wohnen mehrere Familien im Haus, mit <b>+</b> die Zahl erhöhen. Das geht auch noch nach dem Abhaken. 0 heißt: Das Haus gibt es nicht mehr. Es wird grau mit ✕ angezeigt.</p>
       <p><b>Liste:</b> Haus antippen = abhaken (1 Rolle oder die Zahl aus der Liste). Danach daneben mit − und + die Rollen einstellen. 📍 zeigt das Haus auf der Karte.</p>
       <p><b>Teams:</b> In der Übersicht bei jeder Sektion auswählen, wer sie austrägt. Unter „Dieses Handy“ stellst du ein, zu welchem Team du gehörst.</p>
       <p><b>◎ Standort:</b> Springt immer zu dir und folgt dir. Karte verschieben hält das Folgen an, ◎ holt dich zurück.</p>
@@ -608,10 +671,10 @@
       <button class="menue-punkt" data-zu>Schließen</button>`);
   }
   function rueckmeldungText() {
-    const z = zaehle(SEK), offen = [], mehr = [], team = teamDerSektion(SEK), notiz = ($('notiz').value || '').trim();
+    const z = zaehle(SEK), offen = [], mehr = [], team = SEK.sektionen ? '' : teamDerSektion(SEK), notiz = notizen.filter(n => n.el.value.trim()).map(n => (SEK.sektionen ? n.sek.id + ': ' : '') + n.el.value.trim()).join('\n');
     for (const st of SEK.strassen) {
-      const o = st.haeuser.filter(h => !istErledigt(hausKey(st, h))).map(h => h.nr); if (o.length) offen.push(`${st.name} ${o.join(', ')}`);
-      const m = st.haeuser.filter(h => { const e = eintrag(hausKey(st, h)); return e && e.r !== 1; }).map(h => `${h.nr} (${eintrag(hausKey(st, h)).r})`); if (m.length) mehr.push(`${st.name} ${m.join(', ')}`);
+      const o = st.haeuser.filter(h => !istErledigt(st, h)).map(h => h.nr); if (o.length) offen.push(`${st.name} ${o.join(', ')}`);
+      const m = st.haeuser.filter(h => { const e = eintrag(st, h); return e && e.r !== 1; }).map(h => `${h.nr} (${eintrag(st, h).r})`); if (m.length) mehr.push(`${st.name} ${m.join(', ')}`);
     }
     let t = `Gelbe Säcke${runde().name ? ' ' + runde().name : ''} – Sektion ${SEK.id} ${SEK.titel}${team ? `\nTeam: ${team}` : ''}\nErledigt: ${z.ok} von ${z.n} Häusern, ${rollenText(z.rollen)}`;
     if (mehr.length) t += `\n\nAndere Anzahl als 1 Rolle:\n${mehr.join('\n')}`;

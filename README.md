@@ -45,7 +45,7 @@ Die App liegt in `app/` und läuft unter <https://lorenzb94.github.io/gelber_sac
 
 - **Übersicht:** alle Sektionen mit Team, erledigten Häusern, Rollen und letzter Aktivität. Das Team wird direkt bei der Sektion ausgewählt.
 - **Dieses Handy:** Hier stellt jeder sein Team ein. Dann steht an jedem Haken, wer ihn gesetzt hat, und die App warnt in Sektionen eines anderen Teams.
-- **Karte:** Haus antippen, mit − und + die Anzahl Rollen einstellen, „eingeworfen“ drücken. ◎ springt zum eigenen Standort und folgt ihm, ⤢ zeigt die ganze Sektion. „Mit dem Auto“ und „Zu Fuß“ starten die Navigation.
+- **Karte:** Haus antippen, mit − und + die Anzahl Rollen einstellen, „eingeworfen“ drücken. ◎ springt zum eigenen Standort und folgt ihm, ⤢ zeigt die ganze Sektion. „Mit dem Auto“ und „Zu Fuß“ starten die Navigation. „Haus gibt es nicht mehr“ setzt 0 Rollen, das Haus wird grau mit ✕.
 - **Straße für Straße:** Straße auf der Karte (oder ihren Namen in der Liste) antippen, dann zeigen Karte und Liste nur noch diese Straße. ‹ und › blättern, „Alle“ zeigt wieder die ganze Sektion.
 - **Liste:** Haus antippen hakt mit 1 Rolle ab (oder mit der Zahl *Haushalte* aus der Liste). Danach erscheinen daneben − und + für die Anzahl Rollen. 📍 öffnet das Haus auf der Karte.
 - **Menü ⋯ in der Übersicht:** Teams anlegen, Link verschicken, Anleitung, Chef-Bereich.
@@ -58,7 +58,7 @@ Die App liegt in `app/` und läuft unter <https://lorenzb94.github.io/gelber_sac
 
 Menü ⋯ → **Chef-Bereich**. Das Passwort steht in `zugang/master-passwort.txt`.
 
-- **Übersichtskarte:** alle Sektionen farbig wie auf den Übersichtsseiten der PDF, für die ganze Gemeinde, Aichhalden, Ortskern und Rötenberg. Farbige Häuser sind offen, weiße erledigt, live von allen Handys. Darunter Team und Fortschritt je Sektion. Funktioniert wie eine große Sektion: heranzoomen, Haus antippen, Rollen einstellen und abhaken, mit Standort und Navigation. › öffnet die einzelne Sektion mit Liste.
+- **Aichhalden gesamt / Rötenberg gesamt:** alle Sektionen eines Ortsteils als eine große Sektion, mit Karte, Liste, Straße für Straße, Abhaken, Rollen und Notizen. Die Straßen haben die Sektionsfarben aus der PDF. Jeder Haken landet in der richtigen Sektion. Auch direkt auf der Startseite, solange der Chef angemeldet ist.
 - **Auswertung:** Häuser, erledigt, offen, Rollen (und Säcke, wenn „Säcke je Rolle“ eingetragen ist) je Sektion und Straße. Zum Drucken oder als Excel-Datei (CSV), auch für archivierte Jahre.
 - **Letzte Änderungen:** einzelne Änderungen oder alles ab einem Zeitpunkt zurücknehmen.
 - **Sicherungen:** entstehen automatisch vor jedem Eingriff und lassen sich wiederherstellen.
@@ -119,7 +119,7 @@ gelber_sack/
 ├── app/                   Handy-App (statische Web-App, Inhalt hochladen)
 │   ├── index.html, app.js, app.css, sw.js, Icons
 │   ├── stand.js           gemeinsamer Stand (Teams, Haken, Rollen)
-│   ├── chef.js            Chef-Bereich (Übersichtskarte, Auswertung, Rückgängig, neues Jahr)
+│   ├── chef.js            Chef-Bereich (Auswertung, Rückgängig, neues Jahr)
 │   ├── anleitung.html     Anleitung mit Bildern (bilder/)
 │   ├── config.js          Adresse der Datenbank
 │   ├── daten.json         Sektionen, Straßen, Häuser (von pdf-erzeugen.ps1 erzeugt)
