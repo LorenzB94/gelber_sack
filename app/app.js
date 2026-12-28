@@ -1,6 +1,7 @@
 /* Gelbe Säcke austragen – Handy-App
  * Daten: daten.json (wird von tools/pdf-erzeugen.ps1 aus den Sektionsdokumenten erzeugt)
  * Fortschritt, Teams und Rollen: stand.js (gemeinsame Datenbank, siehe config.js)
+ * Chat: chat.js, Live-Standort: standort.js, Karte drehen: drehen.js
  * Rollen im Auto: ladung.js, Vorgabe aus dem Vorjahr: vorjahr.js, Chef-Bereich mit Master-Passwort: chef.js
  */
 (function () {
@@ -57,6 +58,13 @@
   function ich() { try { const id = localStorage.getItem(ICH) || ''; return teams().some(t => t.id === id) ? id : ''; } catch (e) { return ''; } }
   function setzeIch(id) { try { localStorage.setItem(ICH, id); } catch (e) { /* egal */ } }
 
+  // Zufällige Kennung dieses Handys, damit Chat und Live-Standort mehrere Handys eines Teams unterscheiden
+  const HANDY = (() => {
+    const k = 'gelbesaecke:handy', neu = 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    try { const da = localStorage.getItem(k); if (da) return da; localStorage.setItem(k, neu); } catch (e) { /* gilt bis zum Neuladen */ }
+    return neu;
+  })();
+
   function aendere(a) { if (!Stand.schreibe(a)) toast('Speichern auf diesem Gerät nicht möglich'); }
   /** Wert unter stand/<Jahr>/<pfad> ändern und im Protokoll festhalten, damit der Chef es rückgängig machen kann */
   function aendereStand(pfad, wert) {
@@ -99,6 +107,8 @@
       DATEN = d; for (const s of d.sektionen) for (const st of s.strassen) sekVon.set(st, s);
       Ladung.start({ beendet, hausKey, $, esc, dialog, toast, runde, sekStand, teams, teamName, ich, aendere, neueId, zaehle, vor, rollenText, sektionen: DATEN.sektionen });
       Chef.start({ beendet, vorjahr, VORJAHR, $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, sektionen: DATEN.sektionen });
+      Chat.start({ handy: HANDY, $, esc, toast, runde, teamName, ich, aendere, neueId, teamAuswahl, waehleIch, routeLink, ortText, woBinIch });
+      Standort.start({ handy: HANDY, $, esc, dialog, dialogZu, toast, teamName, ich, beendet, vor, meter, ortText, zeigeOrt, zeigeMich, pruefeOrtung });
       Stand.start(aktualisiere, zeigeZugang, n => toast(`${n === 1 ? 'Eine Änderung wurde' : n + ' Änderungen wurden'} nicht übernommen – die Austragung ist schon beendet oder die Datenbank-Regeln sind veraltet`, 8000));
       const t = hashTeile();
       if (t.code && Stand.gemeinsam) {
@@ -106,7 +116,7 @@
         history.replaceState(null, '', location.pathname + location.search + (t.id ? '#' + t.id : '')); // Code nicht in der Adresszeile stehen lassen
         if (erg === 'netz') toast('Kein Netz – Zugangscode konnte nicht geprüft werden');
       }
-      uebernimmAlteHaken(); $('laden').hidden = true; route();
+      uebernimmAlteHaken(); $('laden').hidden = true; route(); pruefeOrtung();
     })
     .catch(e => { console.error(e); $('laden').textContent = 'Daten konnten nicht geladen werden. Bitte Internetverbindung prüfen und neu laden.'; });
   addEventListener('hashchange', async () => {
@@ -136,7 +146,7 @@
     if (sek) oeffneSektion(sek); else zeigeStart();
   }
   function zeigeZugang() {
-    SEK = null; schliesseBlatt(); dialogZu(); stoppeStandort();
+    SEK = null; schliesseBlatt(); dialogZu(); if (Standort.teilt) Standort.aus(); stoppeStandort();
     $('start').hidden = $('sektion').hidden = $('bericht').hidden = true; $('zugang').hidden = false;
   }
   $('z-form').addEventListener('submit', async e => {
@@ -146,9 +156,13 @@
     if (erg === 'ok') route();
   });
 
-  /** Wird bei jeder Änderung aufgerufen, egal ob von diesem oder einem anderen Handy */
-  function aktualisiere() {
+  /** Wird bei jeder Änderung aufgerufen, egal ob von diesem oder einem anderen Handy.
+   *  nur: 'chat' oder 'standort', wenn sich sonst nichts geändert hat. Dann bleibt der Rest unberührt, auch unter dem Finger */
+  function aktualisiere(nur) {
     if (!DATEN || !Stand.bereit) return;
+    if (nur !== 'standort') Chat.aktualisiere();
+    if (nur !== 'chat') zeigeAndere();
+    if (nur === 'chat' || nur === 'standort') return;
     zeigeVerbindung();
     if (SEK) aktualisiereSektion(); else if (!$('start').hidden) zeichneStart();
   }
@@ -200,7 +214,7 @@
     $('gesamt').innerHTML = `<div class="g-zahl"><b>${gok}</b> von ${gn} Häusern</div><div class="g-zahl"><b>${gr}</b> von ca. ${rollenText(gb)}</div>
       <div class="mini-balken"><span style="width:${gn ? gok / gn * 100 : 0}%"></span></div>`;
     $('runde').textContent = runde().name ? `Austragung ${runde().name}${beendet() ? ' · ✓ beendet' : ''}` : 'Testlauf – Austragung noch nicht gestartet';
-    $('chef-knopf').hidden = !Stand.chef;
+    $('chef-knopf').hidden = !Stand.chef; Standort.zeichne();
     Ladung.zeichne();
   }
   $('sektionsliste').addEventListener('click', e => { const b = e.target.closest('.sek-auf'); if (b) location.hash = b.dataset.id; });
@@ -210,9 +224,12 @@
     if (wert === '+') neuesTeam(t => setzeTeam(id, t)); else setzeTeam(id, wert);
   });
   $('ich').addEventListener('change', e => {
-    const wert = e.target.value; e.target.blur();
-    if (wert === '+') neuesTeam(t => { setzeIch(t); zeichneStart(); }); else { setzeIch(wert); zeichneStart(); }
+    const wert = e.target.value; e.target.blur(); waehleIch(wert, () => { });
   });
+  function waehleIch(wert, danach) {
+    const fertig = t => { setzeIch(t); if (SEK) aktualisiereSektion(); else zeichneStart(); danach(); };
+    if (wert === '+') neuesTeam(fertig); else fertig(wert);
+  }
   $('start').addEventListener('focusout', () => setTimeout(() => { if (!SEK && DATEN && !$('start').hidden) zeichneStart(); }, 0));
   setInterval(() => { if (DATEN && !SEK && !$('start').hidden) zeichneStart(); }, 60000); // „vor x Min.“
 
@@ -277,6 +294,8 @@
     document.title = `${sek.id} ${sek.titel} – Gelbe Säcke`;
     $('s-titel').textContent = `${sek.id} · ${sek.titel}`; $('sektion').classList.toggle('buendel', !!sek.sektionen);
     baueListe(); baueKarte(); zeigeStrassenwahl(); zeigeTab('karte'); zeigeVerbindung(); aktualisiereSektion();
+    if (Standort.teilt) zeigeMich(); zeigeAndere();
+    if (ziel) { const ll = ziel; ziel = null; setTimeout(() => { karte.invalidateSize({ pan: false }); karte.setView(ll, 17, { animate: false }); }, 0); }
   }
   $('zurueck').addEventListener('click', () => { location.hash = ''; });
 
@@ -390,6 +409,7 @@
       karte.on('moveend', zeigeNummern);
       karte.on('click', schliesseBlatt);
       karte.on('dragstart', () => folge(false));
+      drehung = Drehen(karte, $('karte-box'), w => { $('k-nord').hidden = !w; $('k-nadel').style.transform = `rotate(${w}deg)`; }, () => ordneSchilder());
     }
     karte.options.zoomSnap = SEK.sektionen ? 0.25 : 1; // Ortsteil: Ausschnitt genauer einpassen
     if (schicht) schicht.remove();
@@ -439,7 +459,7 @@
     }
   }
   // Schilder A01, A02 … in der weiten Ansicht eines Ortsteils. Sie weichen einander aus, eine Linie zeigt auf die Sektion.
-  let schilder = [];
+  let schilder = [], drehung = null; // drehung: siehe drehen.js
   function baueSchilder() {
     schilder = (SEK.sektionen || []).map(s => {
       const p = s.strassen.flatMap(st => st.haeuser.filter(h => h.ll).map(h => h.ll)), mitte = [0, 1].map(i => p.map(x => x[i]).sort((a, b) => a - b)[p.length >> 1]);
@@ -449,7 +469,7 @@
     });
   }
   function ordneSchilder() {
-    const zeigen = karte.getZoom() < 15 && nurStr == null, B = 39, H = 23, l = schilder.map(x => { const a = karte.latLngToLayerPoint(x.mitte); return { x, a, p: L.point(a.x, a.y) }; });
+    const zeigen = karte.getZoom() < 15 && nurStr == null, B = 39, H = 23, l = schilder.map(x => { const a = drehung.zuSchirm(karte.latLngToLayerPoint(x.mitte)); return { x, a, p: L.point(a.x, a.y) }; });
     for (let n = 0; zeigen && n < 200; n++) {
       for (const o of l) { o.p.x += (o.a.x - o.p.x) * 0.03; o.p.y += (o.a.y - o.p.y) * 0.03; }
       for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
@@ -459,7 +479,7 @@
       }
     }
     for (const o of l) {
-      const ll = karte.layerPointToLatLng(o.p); o.x.schild.setLatLng(ll); o.x.linie.setLatLngs([o.x.mitte, ll]).setStyle({ opacity: zeigen ? 1 : 0 });
+      const ll = karte.layerPointToLatLng(drehung.zuKarte(o.p)); o.x.schild.setLatLng(ll); o.x.linie.setLatLngs([o.x.mitte, ll]).setStyle({ opacity: zeigen ? 1 : 0 });
       const el = o.x.schild.getElement(); if (el) el.hidden = !zeigen; // beim allerersten Ausschnitt noch nicht gezeichnet
     }
   }
@@ -474,11 +494,12 @@
     for (const m of haeuserAufKarte.values()) if (!m.h.geb) m.form.setRadius(z < 15 ? 3 : 8);
   }
   function ganzeSektion() {
-    folge(false);
+    folge(false); drehung.setze(0);
     const pts = SEK.strassen.flatMap(punkte);
     if (pts.length) karte.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 18, animate: false });
     else if (SEK.bb) karte.fitBounds(SEK.bb, { animate: false });
   }
+  $('k-nord').addEventListener('click', () => drehung.setze(0));
   $('k-ganz').addEventListener('click', () => { waehleStrasse(null); });
 
   // ------------------------------------------------------------ Straße für Straße
@@ -529,7 +550,7 @@
     setTimeout(() => { zeigeBlatt(st, h);
       if (h.ll) { // Haus in die Mitte des Kartenteils, den das Fenster frei lässt
         const z = Math.max(karte.getZoom(), 18), verdeckt = $('blatt').offsetHeight / 2;
-        karte.setView(karte.unproject(karte.project(h.ll, z).add([0, verdeckt]), z), z, { animate: false });
+        karte.setView(karte.unproject(karte.project(h.ll, z).add(drehung.zuKarte(L.point(0, verdeckt))), z), z, { animate: false });
       } }, 50);
   }
 
@@ -610,36 +631,77 @@
 
   // ------------------------------------------------------------ Standort
   // ◎ zentriert immer auf den eigenen Standort und folgt ihm, bis jemand die Karte verschiebt. Aus geht er beim Verlassen der Sektion.
-  let punkt = null, kreis = null, wache = null, position = null, folgt = false;
+  // Solange der Live-Standort geteilt wird (standort.js), läuft die Ortung auch außerhalb der Sektion weiter.
+  let punkt = null, kreis = null, wache = null, position = null, genau = 0, folgt = false, zeigtMich = false;
   function stoppeStandort() {
-    if (wache != null) navigator.geolocation.clearWatch(wache);
-    wache = null; position = null; if (punkt) { punkt.remove(); kreis.remove(); punkt = kreis = null; } folge(false);
+    zeigtMich = false; if (punkt) { punkt.remove(); kreis.remove(); punkt = kreis = null; } folge(false); pruefeOrtung();
   }
-  function folge(an) { folgt = an; $('k-standort').classList.toggle('aktiv', an); $('k-standort').classList.toggle('an', wache != null && !an); }
+  /** Ortung ein- oder ausschalten, je nachdem ob sie gebraucht wird */
+  function pruefeOrtung() {
+    if (zeigtMich || Standort.teilt) { if (wache == null && navigator.geolocation) starteWache(); }
+    else if (wache != null) { navigator.geolocation.clearWatch(wache); wache = null; position = null; }
+  }
+  /** Eigenen Punkt auf der Karte der offenen Sektion zeigen */
+  function zeigeMich() { if (!SEK) return; zeigtMich = true; pruefeOrtung(); zeichneMich(); folge(folgt); }
+  function zeichneMich() {
+    if (!zeigtMich || !position) return;
+    if (!punkt) {
+      kreis = L.circle(position, { radius: genau, color: '#2b7bff', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(karte);
+      punkt = L.marker(position, { icon: L.divIcon({ className: '', html: '<div class="standort"></div>', iconSize: [18, 18] }), interactive: false }).addTo(karte);
+    } else { punkt.setLatLng(position); kreis.setLatLng(position).setRadius(genau); }
+  }
+  function folge(an) { folgt = an; $('k-standort').classList.toggle('aktiv', an); $('k-standort').classList.toggle('an', zeigtMich && !an); }
   function zentriere() { karte.setView(position, Math.max(karte.getZoom(), 17)); }
   function starteWache() {
     if (wache != null) navigator.geolocation.clearWatch(wache);
     wache = navigator.geolocation.watchPosition(p => {
-      const erst = !position; position = [p.coords.latitude, p.coords.longitude];
-      if (!punkt) {
-        kreis = L.circle(position, { radius: p.coords.accuracy, color: '#2b7bff', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(karte);
-        punkt = L.marker(position, { icon: L.divIcon({ className: '', html: '<div class="standort"></div>', iconSize: [18, 18] }), interactive: false }).addTo(karte);
-      } else { punkt.setLatLng(position); kreis.setLatLng(position).setRadius(p.coords.accuracy); }
+      const erst = !position; position = [p.coords.latitude, p.coords.longitude]; genau = p.coords.accuracy;
+      Standort.melde(position, genau); zeichneMich();
       if (folgt) { if (erst) zentriere(); else karte.panTo(position); }
-      if (erst && p.coords.accuracy > 100) toast(`Standort noch ungenau (± ${Math.round(p.coords.accuracy)} m), wird gleich besser`, 4000);
+      if (erst && zeigtMich && genau > 100) toast(`Standort noch ungenau (± ${Math.round(p.coords.accuracy)} m), wird gleich besser`, 4000);
       if (blatt) fuelleBlatt();
     }, e => {
-      if (e.code === 1) { stoppeStandort(); toast('Standort ist gesperrt. Bitte in den Einstellungen des Browsers für diese Seite erlauben.', 6000); }
-      else if (!position) toast('Noch kein GPS-Empfang, Suche läuft weiter …', 4000);
+      Standort.gestoert();
+      if (e.code === 1) { if (Standort.teilt) Standort.aus(); stoppeStandort(); toast('Standort ist gesperrt. Bitte in den Einstellungen des Browsers für diese Seite erlauben.', 6000); }
+      else if (!position && zeigtMich) toast('Noch kein GPS-Empfang, Suche läuft weiter …', 4000);
     }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
   }
   $('k-standort').addEventListener('click', () => {
     if (!navigator.geolocation) { toast('Standort wird von diesem Gerät nicht unterstützt'); return; }
-    if (wache == null) starteWache();
-    folge(true); if (position) zentriere(); else toast('Standort wird gesucht …');
+    zeigeMich(); folge(true); if (position) zentriere(); else toast('Standort wird gesucht …');
   });
   // Handys halten die Ortung im Hintergrund an (z. B. während die Navi-App offen ist): beim Zurückkommen neu starten
   document.addEventListener('visibilitychange', () => { if (!document.hidden && wache != null) starteWache(); });
+
+  // ------------------------------------------------------------ Live-Standort der anderen
+  const andereAufKarte = new Map(); // Handy -> Schild mit dem Teamnamen
+  let ziel = null;                  // Ort, der nach dem Öffnen einer Sektion gezeigt wird
+  function zeigeAndere() {
+    if (!SEK) { Standort.zeichne(); return; }
+    const l = Standort.andere(), da = new Set(l.map(x => x.id));
+    for (const [id, m] of andereAufKarte) if (!da.has(id)) { m.remove(); andereAufKarte.delete(id); }
+    for (const x of l) {
+      let m = andereAufKarte.get(x.id);
+      if (!m) { m = L.tooltip({ permanent: true, direction: 'center', className: 'team-schild', interactive: false, opacity: 1 }).setLatLng(x.ll).addTo(karte); andereAufKarte.set(x.id, m); }
+      const frisch = Date.now() - x.t < 3 * 60000;
+      m.setLatLng(x.ll).setContent(`<span class="${frisch ? '' : 'alt'}">🚚 ${esc(x.name)}${frisch ? '' : `, ${vor(x.t)}`}</span>`);
+    }
+  }
+  setInterval(() => { if (DATEN && SEK) zeigeAndere(); }, 60000); // „vor x Min.“
+  function naechstesHaus(ll) {
+    let best = null, d = Infinity;
+    for (const s of DATEN.sektionen) for (const st of s.strassen) for (const h of st.haeuser) if (h.ll) { const e = meter(ll, h.ll); if (e < d) { d = e; best = { s, st, h }; } }
+    return best && Object.assign(best, { d });
+  }
+  /** Ort in Worten, z. B. „bei Hauptstraße 12 (A02)“ */
+  function ortText(ll) {
+    const x = naechstesHaus(ll); if (!x || x.d > 2000) return 'außerhalb der Gemeinde';
+    return `${x.d > 100 ? 'in der Nähe von' : 'bei'} ${x.st.name} ${x.h.nr} (${x.s.id})`;
+  }
+  /** Von der Übersicht aus: nächste Sektion öffnen und den Ort in die Mitte nehmen */
+  function zeigeOrt(ll) { const x = naechstesHaus(ll); if (!x) return; ziel = ll; location.hash = x.s.id; }
+  /** Für den Chat: woran ich gerade arbeite */
+  const woBinIch = () => !SEK ? '' : `${SEK.id} ${SEK.sektionen ? '' : SEK.titel}${nurStr != null ? ', ' + SEK.strassen[nurStr].name : ''}: `;
 
   // ------------------------------------------------------------ Menü, Teilen, Zurücksetzen
   function dialog(html) { $('dialog-inhalt').innerHTML = html; $('dialog').hidden = false; }
@@ -651,6 +713,7 @@
       <p>${z.ok} von ${z.n} Häusern erledigt · ${rollenText(z.rollen)}</p>
       ${alle ? '' : `<label class="team-wahl gross"><span>Team</span><select id="m-team">${teamAuswahl(tid, SEK.team || 'noch niemand')}</select></label>
       <button class="menue-punkt" id="m-link">Link zu dieser Sektion schicken</button>`}
+      ${Stand.gemeinsam && !beendet() ? `<button class="menue-punkt" id="m-ort">📍 Meinen Standort teilen: ${Standort.teilt ? 'an, ausschalten' : 'aus, einschalten'}</button>` : ''}
       <button class="menue-punkt" id="m-teilen">Rückmeldung an den Verein senden</button>
       <button class="menue-punkt" id="m-hilfe">So funktioniert’s</button>
       ${(Stand.gemeinsam && !Stand.chef) || beendet() ? '' : `<button class="menue-punkt rot" id="m-reset">${alle ? 'Sektion' : 'Alle Häuser dieser Sektion'} zurücksetzen</button>`}
@@ -662,6 +725,7 @@
     };
     if (!alle) $('m-link').onclick = () => { dialogZu(); linkTeilen(id); };
     $('m-teilen').onclick = () => { dialogZu(); teilen(); };
+    if ($('m-ort')) $('m-ort').onclick = () => { dialogZu(); Standort.umschalten(); };
     $('m-hilfe').onclick = hilfe;
     if ($('m-reset')) $('m-reset').onclick = () => {
       if (Stand.gemeinsam) { Chef.zuruecksetzen(alle ? SEK.sektionen[0].id : id); return; }
@@ -682,6 +746,9 @@
       <p><b>Liste:</b> Haus antippen = abhaken (mit so vielen Rollen wie im Vorjahr, sonst 1). Danach daneben mit − und + die Rollen einstellen. 📍 zeigt das Haus auf der Karte.</p>
       <p><b>Teams:</b> In der Übersicht bei jeder Sektion auswählen, wer sie austrägt. Unter „Dieses Handy“ stellst du ein, zu welchem Team du gehörst.</p>
       <p><b>◎ Standort:</b> Springt immer zu dir und folgt dir. Karte verschieben hält das Folgen an, ◎ holt dich zurück.</p>
+      <p><b>Karte drehen:</b> Mit zwei Fingern drehen. Der Kompass rechts stellt sie wieder nach Norden.</p>
+      ${Stand.gemeinsam ? `<p><b>💬 Chat:</b> Oben rechts. Alle Teams lesen mit. „🍺 Bier hier“ hängt deinen Standort an, die anderen können direkt hinfahren.</p>
+      <p><b>📍 Standort teilen:</b> In der Übersicht einschalten, dann sehen die anderen auf der Karte, wo du bist. Nur solange die App offen ist.</p>` : ''}
       <p><b>Navigation:</b> Haus antippen, dann „Mit dem Auto“ oder „Zu Fuß“. Die Navi-App führt von deinem Standort zur richtigen Straße vor dem Haus.</p>
       <p><b>Rosa umrandet:</b> Wohnhaus ohne eigene Hausnummer – bitte prüfen, ob dort jemand wohnt.</p>
       <p><b>Speichern:</b> ${Stand.gemeinsam ? 'Alle Handys sehen denselben Stand. Ohne Netz einfach weitermachen, die Haken werden später gesendet.' : 'Die Haken bleiben nur auf diesem Handy gespeichert. Am Ende „Rückmeldung senden“ antippen.'}</p>

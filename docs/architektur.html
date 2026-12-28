@@ -47,11 +47,11 @@ li { margin: 5px 0; max-width: 78ch; }
 <tr><td>1</td><td>LGL-BW und OpenStreetMap → PC</td><td>WFS bzw. OSM-Abfrage, von Hand gestartet (<code>tools/*-laden.ps1</code>)</td><td>Hauskoordinaten, Gebäude, Straßen</td></tr>
 <tr><td>2</td><td>PC → GitHub</td><td>git push</td><td>App-Dateien, <code>daten.json</code> und <code>vorjahr.js</code> (Rollen je Haus aus der letzten Jahresübersicht in <code>fahrer/</code>)</td></tr>
 <tr><td>3</td><td>GitHub Pages → Handy</td><td>HTTPS, statische Dateien</td><td>App, 13 Sektionen, 122 Straßen, 1.623 Häuser</td></tr>
-<tr><td>4</td><td>Handy ↔ Firebase</td><td>REST: <code>PATCH</code> zum Schreiben, <code>EventSource</code> (Server-Sent Events) für Live-Änderungen</td><td>Haken, Rollen, Rollen im Auto, Teams, Notizen, Protokoll</td></tr>
+<tr><td>4</td><td>Handy ↔ Firebase</td><td>REST: <code>PATCH</code> zum Schreiben, <code>EventSource</code> (Server-Sent Events) für Live-Änderungen</td><td>Haken, Rollen, Rollen im Auto, Teams, Notizen, Protokoll, Chat, geteilte Standorte</td></tr>
 <tr><td>5</td><td>Chef → Firebase</td><td>REST <code>PATCH</code> mit Passwort-Nachweis</td><td>Zurücksetzen, Wiederherstellen, neues Jahr</td></tr>
 <tr><td>6</td><td>OpenStreetMap → Handy</td><td>HTTPS, Bildkacheln</td><td>Hintergrundkarte, wird im Handy zwischengespeichert</td></tr>
 <tr><td>7</td><td>Handy → Navi-App</td><td>Link mit Zielkoordinate</td><td>Nur das Ziel. Den Start bestimmt die Navi-App selbst</td></tr>
-<tr><td>8</td><td>GPS → Karte</td><td>Geolocation API des Browsers</td><td>Eigener Standort, bleibt auf dem Gerät</td></tr></table>
+<tr><td>8</td><td>GPS → Karte</td><td>Geolocation API des Browsers</td><td>Eigener Standort. Bleibt auf dem Gerät, außer man teilt ihn: dann geht der letzte Ort höchstens alle 15 Sekunden an Firebase, ohne Verlauf</td></tr></table>
 
 <h2>Was passiert beim Abhaken?</h2>
 <ol><li>Der Haken wird sofort angezeigt und in der Warteschlange im Handy gespeichert.</li>
@@ -68,6 +68,8 @@ raum/&lt;Zugangscode&gt;/stand/2026/A01/notiz       Text
 raum/&lt;Zugangscode&gt;/stand/2026/A01/haus/&lt;Straße|Nr&gt;   { r: Rollen, t: Zeit, v: Team }
 raum/&lt;Zugangscode&gt;/beendet/2026               Zeit, ab dann nimmt die Datenbank für das Jahr nichts mehr an
 raum/&lt;Zugangscode&gt;/ladung/2026/&lt;id&gt;           { n: Rollen, an: Team, von: Team, t, v }  eingeladen, abgegeben, zurück
+raum/&lt;Zugangscode&gt;/chat/2026/&lt;id&gt;             { x: Text, t, v: Team, h: Handy, o: Ort }  im neuen Jahr gelöscht
+raum/&lt;Zugangscode&gt;/standort/&lt;Handy&gt;           { la, lo, g: Genauigkeit, t, v: Team }  nur nach Freigabe
 protokoll/&lt;Zugangscode&gt;/2026/&lt;id&gt;             { t, p: Pfad, a: alt, n: neu, v: Team }
 sicherung/&lt;Zugangscode&gt;/liste|daten|ladung/&lt;id&gt;  vollständiger Stand vor einem Eingriff
 archiv/&lt;Zugangscode&gt;/&lt;Jahr&gt;                   abgeschlossen, mit fertiger Auswertung</pre>
@@ -76,6 +78,7 @@ archiv/&lt;Zugangscode&gt;/&lt;Jahr&gt;                   abgeschlossen, mit fer
 <table><tr><th>Aktion</th><th>Ohne Code</th><th>Team (Link)</th><th>Chef (Master-Passwort)</th></tr>
 <tr><td>Stand sehen</td><td>nein</td><td>ja</td><td>ja</td></tr>
 <tr><td>Haus abhaken, einzelnen Haken zurücknehmen, Team anlegen, Notiz, Rollen im Auto</td><td>nein</td><td>ja, nur im laufenden Jahr</td><td>ja</td></tr>
+<tr><td>Chat lesen und schreiben, geteilte Standorte sehen</td><td>nein</td><td>ja, Chat auch nach dem Beenden</td><td>ja, kann Nachrichten löschen</td></tr>
 <tr><td>Ganzer Ortsteil als eine Sektion, Auswertung, Rangliste</td><td>nein</td><td>nein, in der App ausgeblendet</td><td>ja</td></tr>
 <tr><td>Austragung beenden und wieder öffnen</td><td>nein</td><td>nein</td><td>ja</td></tr>
 <tr><td>Team entfernen, Sicherung wiederherstellen, neues Jahr</td><td>nein</td><td>nein</td><td>ja</td></tr>

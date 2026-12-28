@@ -202,7 +202,7 @@ window.Chef = (function () {
         const stand = mitFehlenden(((raum || {}).stand || {})[r.id] || {}), ladung = ((raum || {}).ladung || {})[r.id] || null, teams = (raum || {}).teams || {};
         const a = {
           [`/archiv/${Stand.code}/${r.id}`]: { id: r.id, name: r.name || '', proRolle: r.proRolle || null, beendet: G.beendet() || Date.now(), stand, teams, ladung, gespann: ((raum || {}).gespann || {})[r.id] || null, sektionen: auswerten(stand, teams) },
-          [`stand/${r.id}`]: null, [`ladung/${r.id}`]: null, [`beendet/${r.id}`]: null, [`gespann/${r.id}`]: null, runde: { id: jahr, name: tag.split('-').reverse().join('.'), proRolle: r.proRolle || null }
+          [`stand/${r.id}`]: null, [`ladung/${r.id}`]: null, [`beendet/${r.id}`]: null, [`gespann/${r.id}`]: null, [`chat/${r.id}`]: null, standort: null, runde: { id: jahr, name: tag.split('-').reverse().join('.'), proRolle: r.proRolle || null }
         };
         for (const s of G.sektionen) { const t = (stand[s.id] || {}).team; if (t && teams[t] && !teams[t].weg) a[`stand/${jahr}/${s.id}/team`] = t; }
         await Stand.chefSchreibe(a);

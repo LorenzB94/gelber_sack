@@ -46,6 +46,9 @@ Die App liegt in `app/` und läuft unter <https://lorenzb94.github.io/gelber_sac
 - **Übersicht:** alle Sektionen mit Team, erledigten Häusern, Rollen und letzter Aktivität. Das Team wird direkt bei der Sektion ausgewählt.
 - **Dieses Handy:** Hier stellt jeder sein Team ein. Dann steht an jedem Haken, wer ihn gesetzt hat, und die App warnt in Sektionen eines anderen Teams.
 - **Karte:** Haus antippen, mit − und + die Anzahl Rollen einstellen, „eingeworfen“ drücken. ◎ springt zum eigenen Standort und folgt ihm, ⤢ zeigt die ganze Sektion. „Mit dem Auto“ und „Zu Fuß“ starten die Navigation. „Haus gibt es nicht mehr“ setzt 0 Rollen, das Haus wird grau mit ✕.
+- **Karte drehen:** mit zwei Fingern. Der Kompass rechts stellt sie wieder nach Norden.
+- **💬 Chat:** oben rechts, alle Teams lesen mit. „🍺 Bier hier“ und „📍 Mein Ort“ hängen den Standort an, die anderen können direkt hinfahren. „🙋 Übernehmen?“ trägt Sektion und Straße ein. Neue Nachrichten erscheinen nur, solange die App offen ist.
+- **📍 Standort teilen:** in der Übersicht einschalten und freigeben. Dann sehen alle mit dem Link auf der Karte und unter „Wo sind die anderen?“, wo das Team ist. Gespeichert wird nur der letzte Ort. Ausschalten löscht ihn, nach 12 Stunden geht es von selbst aus. Bei gesperrtem Handy bleibt der letzte Ort höchstens 15 Minuten sichtbar.
 - **Straße für Straße:** Straße auf der Karte (oder ihren Namen in der Liste) antippen, dann zeigen Karte und Liste nur noch diese Straße. ‹ und › blättern, „Alle“ zeigt wieder die ganze Sektion.
 - **Liste:** Haus antippen hakt mit 1 Rolle ab (oder mit der Zahl *Haushalte* aus der Liste). Danach erscheinen daneben − und + für die Anzahl Rollen. 📍 öffnet das Haus auf der Karte.
 - **Rollen im Auto:** Jedes Team trägt ein, wie viele Rollen es einlädt, an ein anderes Team abgibt oder ins Lager zurückbringt. Beim Abhaken zählt die App herunter. Alle sehen, wer noch wie viele Rollen hat und wem für seine offenen Häuser welche fehlen.
@@ -68,7 +71,8 @@ Menü ⋯ → **Chef-Bereich**. Das Passwort steht in `zugang/master-passwort.tx
 - **Letzte Änderungen:** einzelne Änderungen oder alles ab einem Zeitpunkt zurücknehmen.
 - **Sicherungen:** entstehen automatisch vor jedem Eingriff und lassen sich wiederherstellen.
 - **Zurücksetzen:** eine Sektion oder alles.
-- **Neues Jahr starten:** legt das laufende Jahr unveränderlich ins Archiv und beginnt leer.
+- **Neues Jahr starten:** legt das laufende Jahr unveränderlich ins Archiv und beginnt leer. Chat und geteilte Standorte werden dabei gelöscht, nicht archiviert.
+- **Chat:** Angemeldet kann der Chef einzelne Nachrichten löschen.
 
 Neues Passwort: `tools\regeln-erzeugen.ps1 -NeuesPasswort`, danach die Regeln in Firebase neu veröffentlichen (Schritt 3 unten).
 
@@ -147,6 +151,9 @@ gelber_sack/
 │   ├── stand.js           gemeinsamer Stand (Teams, Haken, Rollen)
 │   ├── chef.js            Chef-Bereich (Auswertung, Rückgängig, neues Jahr)
 │   ├── ladung.js          Rollen im Auto je Team
+│   ├── chat.js            Chat für alle Teams
+│   ├── standort.js        Live-Standort mit den anderen teilen
+│   ├── drehen.js          Karte mit zwei Fingern drehen
 │   ├── vorjahr.js         Rollen je Haus aus dem Vorjahr (erzeugt)
 │   ├── strecken.js        Kilometer und Streckenfaktor je Sektion (Rangliste)
 │   ├── anleitung.html     Anleitung mit Bildern (bilder/)

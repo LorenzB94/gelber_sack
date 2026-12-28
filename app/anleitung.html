@@ -38,7 +38,8 @@ li::before { content: counter(n); flex: none; box-shadow: none; }
   main { padding: 8px 0 0; } .schritte { grid-template-columns: 1fr 1fr; gap: 8px; }
   .schritt { padding: 9px; display: grid; grid-template-columns: 158px 1fr; gap: 0 10px; align-content: start; } .schritt h2 { grid-column: 1 / -1; }
   .foto { width: 158px; margin: 0; border-width: 3px; border-radius: 14px; } li { margin: 5px 0; gap: 6px; align-items: flex-start; }
-  .farben { margin-top: 8px; padding: 9px; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; }
+  .farben { margin-top: 8px; padding: 7px 9px; grid-template-columns: repeat(3, 1fr); gap: 3px 12px; font-size: 9pt; line-height: 1.25; }
+  .farben h2 { font-size: 12pt; } .farben div { gap: 7px; } .f { width: 28px; height: 20px; font-size: 11px; }
 }
 </style>
 </head>
@@ -64,6 +65,9 @@ li::before { content: counter(n); flex: none; box-shadow: none; }
   <div><span class="f" style="background:#1f9d55;border-color:#0f5a30;color:#fff">✓</span>erledigt</div>
   <div><span class="f" style="background:#9a9a9a;border:2px dashed #3d3d3d">✕</span>Haus gibt es nicht. Doch eines da? Antippen und Rollen eintragen</div>
   <div><span class="f" style="border-color:#1d1d1d">🚚</span>Rollen im Auto: in der Übersicht eintragen, was du einlädst oder abgibst</div>
+  <div><span class="f" style="border-color:#1d1d1d">💬</span>Chat: Hilfe anbieten oder sagen, wo es Bier gibt. Alle Teams lesen mit</div>
+  <div><span class="f" style="border-color:#1d1d1d">📍</span>Standort teilen: in der Übersicht einschalten, dann sehen dich die anderen</div>
+  <div><span class="f" style="border-color:#1d1d1d">⟳</span>Karte mit zwei Fingern drehen, der Kompass stellt sie wieder nach Norden</div>
   <div><span class="f" style="background:#fff3c4;border:2px dashed #d6336c"></span>Haus ohne Nummer: nachsehen, ob dort jemand wohnt</div>
   <div><span class="pt" style="background:#1f9d55"></span>verbunden, alle sehen deine Haken</div>
   <div><span class="pt" style="background:#d6336c"></span>kein Netz: einfach weitermachen, wird später gesendet</div>

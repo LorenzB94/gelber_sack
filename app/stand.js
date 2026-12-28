@@ -8,6 +8,8 @@
  *   stand/<Jahr>/<Sektion>/haus/<Straße|Nr>  { r: Rollen, t: Zeit, v: Team }
  *   ladung/<Jahr>/<id>             { n: Rollen, an: Team, von: Team, t: Zeit, v: Team }  nur an = eingeladen, nur von = zurück ins Lager
  *   gespann/<Jahr>/<id>            { teams: { Team: true }, faktor }  in der Rangliste zusammengelegte Teams
+ *   chat/<Jahr>/<id>               { x: Text, t: Zeit, v: Team, h: Handy, o: { la, lo } }  o = angehängter Ort
+ *   standort/<Handy>               { la, lo, g: Genauigkeit in m, t: Zeit, v: Team }  nur wer teilt, nur der letzte Ort
  *   beendet/<Jahr>                Zeit, zu der der Chef die Austragung beendet hat. Danach nimmt die Datenbank keine Haken mehr an
  * protokoll/<Zugangscode>/<Jahr>/<id>   { t, p: Pfad unter stand/<Jahr>, a: alt, n: neu, v: Team }
  * sicherung/<Zugangscode>/liste|daten|ladung/<id>   vor jedem Eingriff des Chefs angelegt
@@ -134,7 +136,8 @@ window.Stand = (function () {
       ereignisse++; verbunden = true;
       if (patch) for (const k in m.data) basis = setze(basis, m.path + '/' + k, m.data[k]);
       else basis = setze(basis, m.path, m.data);
-      sichereBasis(); neuRechnen(); melden();
+      const bereiche = new Set((patch ? Object.keys(m.data || {}).map(k => m.path + '/' + k) : [m.path]).map(p => teile(p)[0] || ''));
+      sichereBasis(); neuRechnen(); melden(bereiche.size === 1 ? [...bereiche][0] : '');
     };
     s.addEventListener('put', empfang(false));
     s.addEventListener('patch', empfang(true));
@@ -151,6 +154,13 @@ window.Stand = (function () {
   addEventListener('offline', () => { verbunden = false; melden(); });
   // Handys kappen die Verbindung im Hintergrund, ohne es zu melden: beim Zurückkommen neu verbinden
   document.addEventListener('visibilitychange', () => { if (!document.hidden && code && !abgelehnt) { verbinde(); sende(); } });
+
+  /** Ohne Warteschlange, für Werte, die später nichts mehr nützen (Live-Standort): 'ok' | 'nein' | 'netz' */
+  async function sofort(aenderungen) {
+    if (!gemeinsam || !code || abgelehnt) return 'netz';
+    const paket = {}; for (const p in aenderungen) paket[absolut(p)] = aenderungen[p];
+    try { const r = await patch(paket); return r.ok ? 'ok' : r.status === 400 || r.status === 401 || r.status === 403 ? 'nein' : 'netz'; } catch (e) { return 'netz'; }
+  }
 
   /** Zugangscode prüfen und übernehmen: 'ok' | 'falsch' | 'netz' */
   async function setzeCode(neu) {
@@ -204,7 +214,7 @@ window.Stand = (function () {
   }
 
   return {
-    gemeinsam, hole, schreibe, setzeCode, chefAnmelden, chefAbmelden, chefSchreibe, lade,
+    gemeinsam, hole, schreibe, sofort, setzeCode, wartet: p => !!warte[p], chefAnmelden, chefAbmelden, chefSchreibe, lade,
     get chef() { return !!nachweis; },
     get code() { return code; },
     get bereit() { return !!code && !abgelehnt; },

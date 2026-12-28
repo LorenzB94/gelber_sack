@@ -31,7 +31,8 @@ $nachweis = -join ($kdf.GetBytes(32) | ForEach-Object { $_.ToString('x2') })
 # Der Nachweis zählt nur, wenn er in genau dieser Änderung neu geschrieben wird (t = Serverzeit, vorher ein anderer Wert)
 function Chef($ebenen) { $w = 'newData' + ('.parent()' * $ebenen) + ".child('nachweis')"; "$w.child('p').val() === '$nachweis' && $w.child('t').val() === now && root.child('nachweis/t').val() !== now" }
 # Nur das laufende Jahr ist änderbar, und nur solange der Chef die Austragung nicht beendet hat
-$jahrAktiv = "!root.child('raum/$code/beendet').child(`$jahr).exists() && (root.child('raum/$code/runde/id').val() === `$jahr || (`$jahr === 'start' && !root.child('raum/$code/runde').exists()))"
+$jahrLaeuft = "(root.child('raum/$code/runde/id').val() === `$jahr || (`$jahr === 'start' && !root.child('raum/$code/runde').exists()))"
+$jahrAktiv = "!root.child('raum/$code/beendet').child(`$jahr).exists() && $jahrLaeuft"
 $regeln = @"
 {
   "rules": {
@@ -59,6 +60,20 @@ $regeln = @"
               ".write": "$jahrAktiv && (!data.exists() || !newData.exists())",
               ".validate": "newData.child('n').isNumber() && newData.child('n').val() > 0 && newData.child('n').val() <= 5000 && newData.child('t').isNumber() && newData.child('v').isString() && (newData.child('an').isString() || newData.child('von').isString())"
             }
+          }
+        },
+        "chat": {
+          "`$jahr": {
+            "`$id": {
+              ".write": "$jahrLaeuft && !data.exists() && newData.exists()",
+              ".validate": "newData.child('x').isString() && newData.child('x').val().length > 0 && newData.child('x').val().length <= 500 && newData.child('t').isNumber() && newData.child('v').isString() && newData.child('v').val().length <= 40 && newData.child('h').isString() && newData.child('h').val().length <= 40 && (!newData.child('o').exists() || (newData.child('o/la').isNumber() && newData.child('o/lo').isNumber()))"
+            }
+          }
+        },
+        "standort": {
+          "`$handy": {
+            ".write": true,
+            ".validate": "`$handy.length <= 40 && newData.child('la').isNumber() && newData.child('lo').isNumber() && newData.child('g').isNumber() && newData.child('t').isNumber() && newData.child('v').isString() && newData.child('v').val().length <= 40"
           }
         },
         "stand": {

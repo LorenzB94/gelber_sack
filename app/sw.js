@@ -1,6 +1,6 @@
 /* Offline-Betrieb: App und Daten aus dem Cache, Kartenkacheln werden beim Ansehen zwischengespeichert */
-const APP = 'gelbesaecke-app-v11', KACHELN = 'gelbesaecke-kacheln-v1';
-const DATEIEN = ['./', 'index.html', 'app.css', 'app.js', 'stand.js', 'vorjahr.js', 'ladung.js', 'strecken.js', 'chef.js', 'anleitung.html', 'bilder/karte.jpg', 'bilder/haus.jpg', 'bilder/start.jpg', 'bilder/liste.jpg', 'config.js', 'daten.json', 'lib/leaflet.js', 'lib/leaflet.css', 'icon.svg', 'manifest.webmanifest'];
+const APP = 'gelbesaecke-app-v12', KACHELN = 'gelbesaecke-kacheln-v1';
+const DATEIEN = ['./', 'index.html', 'app.css', 'app.js', 'stand.js', 'vorjahr.js', 'ladung.js', 'strecken.js', 'drehen.js', 'chat.js', 'standort.js', 'chef.js', 'anleitung.html', 'bilder/karte.jpg', 'bilder/haus.jpg', 'bilder/start.jpg', 'bilder/liste.jpg', 'config.js', 'daten.json', 'lib/leaflet.js', 'lib/leaflet.css', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(DATEIEN)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== APP && k !== KACHELN).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

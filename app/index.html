@@ -21,6 +21,7 @@
       <h1>Gelbe Säcke austragen</h1>
       <p>Gemeinde Aichhalden · Aichhalden und Rötenberg</p>
     </div>
+    <button class="icon chat-knopf" aria-label="Chat" hidden>💬<span class="chat-zahl" hidden></span></button>
     <button id="start-menue" class="icon" aria-label="Austragung verwalten">⋯</button>
   </header>
   <div id="verbindung" class="verbindung" role="status"></div>
@@ -28,8 +29,13 @@
     <div id="runde" class="runde"></div>
     <div id="gesamt" class="gesamt"></div>
     <label class="team-wahl"><span>Dieses Handy</span><select id="ich"></select></label>
+    <button id="o-schalter" class="schalter" role="switch" aria-checked="false" hidden><span>📍 Meinen Standort teilen<br><span id="o-info" class="klein"></span></span><i></i></button>
     <button id="chef-knopf" class="knopf voll chef-knopf" hidden>🔒 Chef-Bereich</button>
   </div>
+  <details id="wo" class="kasten ladung" open hidden>
+    <summary>📍 Wo sind die anderen?</summary>
+    <div id="wo-liste"></div>
+  </details>
   <details id="ladung" class="kasten ladung" open hidden>
     <summary>🚚 Rollen im Auto</summary>
     <div id="ladung-liste"></div>
@@ -62,6 +68,7 @@
       <div class="s-zeile"><span id="s-punkt" class="s-punkt"></span><span id="s-team"></span></div>
       <div class="fortschritt"><div class="balken"><div id="s-balken"></div></div><span id="s-zahl"></span></div>
     </div>
+    <button class="icon chat-knopf" aria-label="Chat" hidden>💬<span class="chat-zahl" hidden></span></button>
     <button id="menue" class="icon" aria-label="Menü">⋯</button>
   </header>
   <div id="s-warnung" class="s-warnung" hidden></div>
@@ -78,6 +85,7 @@
   <div id="karte-box">
     <div id="karte"></div>
     <div class="karten-knoepfe">
+      <button id="k-nord" class="rund" aria-label="Karte wieder nach Norden ausrichten" hidden><svg id="k-nadel" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 1l4.5 11h-9z" fill="#d6336c"/><path d="M12 23l4.5-11h-9z" fill="#9a958c"/></svg></button>
       <button id="k-standort" class="rund" aria-label="Mein Standort">◎</button>
       <button id="k-ganz" class="rund" aria-label="Ganze Sektion zeigen">⤢</button>
     </div>
@@ -110,6 +118,28 @@
   <a id="b-osm" class="b-osm" target="_blank" rel="noopener">Haus in OpenStreetMap ansehen</a>
 </div>
 
+<!-- Chat (chat.js) -->
+<section id="chat" class="chat" role="dialog" aria-label="Chat" hidden>
+  <header class="leiste">
+    <button id="chat-zu" class="icon" aria-label="Chat schließen">‹</button>
+    <div class="titel"><b>Chat</b><div class="s-zeile">Alle Teams lesen mit</div></div>
+  </header>
+  <div id="chat-verlauf" class="chat-verlauf" role="log"></div>
+  <label id="chat-wer" class="team-wahl chat-wer" hidden><span>Zum Schreiben</span><select id="chat-ich"></select></label>
+  <form id="chat-form" class="chat-form">
+    <div class="chat-vorlagen">
+      <button type="button" id="chat-bier">🍺 Bier hier</button>
+      <button type="button" id="chat-hilfe">🙋 Übernehmen?</button>
+      <button type="button" id="chat-hier">📍 Mein Ort</button>
+    </div>
+    <button type="button" id="chat-ort" class="chat-ort" aria-label="Angehängten Standort entfernen" hidden></button>
+    <div class="chat-zeile">
+      <input id="chat-text" class="feld" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Nachricht" aria-label="Nachricht">
+      <button class="knopf voll">Senden</button>
+    </div>
+  </form>
+</section>
+
 <!-- Menü / Dialoge -->
 <div id="dialog" class="dialog" hidden>
   <div class="dialog-box" role="dialog" aria-modal="true">
@@ -125,6 +155,9 @@
 <script src="vorjahr.js"></script>
 <script src="ladung.js"></script>
 <script src="strecken.js"></script>
+<script src="drehen.js"></script>
+<script src="chat.js"></script>
+<script src="standort.js"></script>
 <script src="chef.js"></script>
 <script src="app.js"></script>
 </body>

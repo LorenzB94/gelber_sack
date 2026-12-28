@@ -17,6 +17,7 @@ a { color: inherit; }
 .start-kopf { display: flex; gap: 14px; align-items: center; background: var(--gelb); margin: calc(-20px - var(--oben)) -16px 0; padding: calc(var(--oben) + 22px) 18px 22px; }
 .start-kopf h1 { font-size: 28px; line-height: 1.05; margin: 0 0 4px; font-weight: 800; }
 .start-kopf p { margin: 0; font-size: 14px; }
+@media (max-width: 480px) { .start-kopf { gap: 12px; } .start-kopf h1 { font-size: 23px; } }
 .sack { flex: none; width: 46px; height: 56px; background: var(--ink); border-radius: 8px 8px 14px 14px; position: relative; }
 .sack::before { content: ""; position: absolute; left: 13px; top: -8px; width: 20px; height: 12px; border: 4px solid var(--ink); border-bottom: 0; border-radius: 10px 10px 0 0; }
 .sack::after { content: ""; position: absolute; inset: 14px 9px 12px; background: var(--gelb); border-radius: 4px; }
@@ -245,6 +246,42 @@ a { color: inherit; }
 .lad-lage.fehlt { color: var(--rot); font-weight: 700; }
 .lad-lage.gut { color: #0f5a30; font-weight: 600; }
 .l-breit { width: 100%; margin-top: 10px; }
+
+/* Karte drehen (drehen.js) */
+#karte-box { overflow: hidden; }
+.leaflet-tooltip, .leaflet-marker-icon { transform-origin: 50% 50%; }
+.karten-rahmen { position: absolute; inset: 0; background: none; pointer-events: none; }
+
+/* Live-Standort (standort.js) */
+.schalter { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin-top: 10px; padding: 10px 0 2px; min-height: 52px; border: 0; border-top: 1px solid var(--linie); background: none; text-align: left; font-size: 14px; font-weight: 600; }
+.schalter .klein { font-weight: 400; }
+.schalter i { flex: none; width: 50px; height: 30px; border-radius: 15px; background: #8a857c; position: relative; transition: background .2s; }
+.schalter i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--weiss); transition: left .2s; }
+.schalter[aria-checked=true] i { background: var(--gruen); }
+.schalter[aria-checked=true] i::after { left: 23px; }
+.team-schild { background: none; border: 0; box-shadow: none; padding: 0; }
+.team-schild::before { display: none; }
+.team-schild span { display: block; background: #2b7bff; color: #fff; border: 2px solid #fff; border-radius: 14px; padding: 2px 9px; font-weight: 700; font-size: 13px; box-shadow: 0 1px 5px rgba(0, 0, 0, .4); }
+.team-schild .alt { background: #6b665e; }
+
+/* Chat (chat.js) */
+.chat-knopf { position: relative; font-size: 24px; }
+.chat-zahl { position: absolute; top: 0; right: 0; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--rot); color: #fff; font-size: 12px; font-weight: 800; line-height: 20px; }
+.chat { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; z-index: 1500; display: flex; flex-direction: column; background: var(--bg); }
+.chat-verlauf { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.c-leer { margin: auto; text-align: center; color: var(--grau); }
+.c-nachricht { align-self: flex-start; max-width: 85%; background: var(--weiss); border: 1px solid var(--linie); border-radius: 14px 14px 14px 4px; padding: 8px 12px; }
+.c-nachricht.ich { align-self: flex-end; background: var(--gelb-hell); border-radius: 14px 14px 4px 14px; }
+.c-name { font-size: 13px; }
+.c-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.c-nachricht .knopf { margin: 6px 0 4px; padding: 6px 12px; font-size: 14px; }
+.c-weg { border: 0; background: none; color: var(--rot); font-size: 13px; font-weight: 600; padding: 8px; }
+.chat-form, .chat-wer { flex: none; background: var(--weiss); border-top: 1px solid var(--linie); padding: 8px 12px calc(var(--unten) + 10px); }
+.chat-vorlagen { display: flex; gap: 6px; margin-bottom: 8px; }
+.chat-vorlagen button { flex: 1 1 auto; min-height: 44px; padding: 0 6px; border: 1px solid var(--linie); border-radius: 22px; background: var(--bg); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.chat-ort { width: 100%; min-height: 40px; margin-bottom: 8px; border: 0; border-radius: 8px; background: var(--gelb-hell); font-size: 14px; font-weight: 600; }
+.chat-zeile { display: flex; gap: 8px; }
+.chat-zeile .feld { flex: 1; }
 
 /* 0 Rollen: Haus gibt es nicht mehr */
 .haus.weg { background: #e4e2de; border-color: #8a8a8a; border-style: dashed; }
