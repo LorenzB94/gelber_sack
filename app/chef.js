@@ -201,8 +201,8 @@ window.Chef = (function () {
         if (da) throw new Error(`${jahr} liegt schon im Archiv`);
         const stand = mitFehlenden(((raum || {}).stand || {})[r.id] || {}), ladung = ((raum || {}).ladung || {})[r.id] || null, teams = (raum || {}).teams || {};
         const a = {
-          [`/archiv/${Stand.code}/${r.id}`]: { id: r.id, name: r.name || '', proRolle: r.proRolle || null, beendet: G.beendet() || Date.now(), stand, teams, ladung, sektionen: auswerten(stand, teams) },
-          [`stand/${r.id}`]: null, [`ladung/${r.id}`]: null, [`beendet/${r.id}`]: null, runde: { id: jahr, name: tag.split('-').reverse().join('.'), proRolle: r.proRolle || null }
+          [`/archiv/${Stand.code}/${r.id}`]: { id: r.id, name: r.name || '', proRolle: r.proRolle || null, beendet: G.beendet() || Date.now(), stand, teams, ladung, gespann: ((raum || {}).gespann || {})[r.id] || null, sektionen: auswerten(stand, teams) },
+          [`stand/${r.id}`]: null, [`ladung/${r.id}`]: null, [`beendet/${r.id}`]: null, [`gespann/${r.id}`]: null, runde: { id: jahr, name: tag.split('-').reverse().join('.'), proRolle: r.proRolle || null }
         };
         for (const s of G.sektionen) { const t = (stand[s.id] || {}).team; if (t && teams[t] && !teams[t].weg) a[`stand/${jahr}/${s.id}/team`] = t; }
         await Stand.chefSchreibe(a);
@@ -266,14 +266,20 @@ window.Chef = (function () {
   // ------------------------------------------------------------ Rangliste
   // Punkte je Sektion = (erledigte Häuser + Rollen) × Streckenfaktor. Kilometer und Faktoren: strecken.js
   const strecke = id => (window.STRECKEN || {})[id] || { km: 0, faktor: 1 };
-  function rangliste(sektionen) {
+  // Gespanne: Teams, die zusammen gefahren sind, zählen als eines. Ihre Punkte werden addiert und mit dem Faktor verrechnet.
+  // Gespeichert unter raum/<Code>/gespann/<Jahr>/<id> = { teams: { <Team-Id>: true }, faktor }
+  const GESPANN_FAKTOR = 0.9;
+  const gespanne = (roh, teams) => Object.keys(roh || {}).map(id => ({ id, faktor: +roh[id].faktor || 1, namen: Object.keys(roh[id].teams || {}).map(t => (teams[t] || {}).name).filter(Boolean) }));
+  function rangliste(sektionen, paare) {
     const teams = new Map(), ohne = [];
     for (const s of sektionen) {
       const x = summe(s.strassen), w = s.strecke || strecke(s.id), z = { id: s.id, titel: s.titel, n: x.n, ok: x.ok, r: x.r, km: w.km, faktor: w.faktor, p: Math.round((x.ok + x.r) * w.faktor) };
       if (!s.team) { ohne.push(z); continue; }
-      if (!teams.has(s.team)) teams.set(s.team, { name: s.team, sek: [], n: 0, ok: 0, r: 0, km: 0, p: 0 });
-      const t = teams.get(s.team); t.sek.push(z); for (const k of ['n', 'ok', 'r', 'km', 'p']) t[k] += z[k];
+      const g = (paare || []).find(x => x.namen.includes(s.team)), name = g ? g.namen.join(' und ') : s.team;
+      if (!teams.has(name)) teams.set(name, { name, faktor: g ? g.faktor : 1, sek: [], n: 0, ok: 0, r: 0, km: 0, p: 0 });
+      const t = teams.get(name); t.sek.push(z); for (const k of ['n', 'ok', 'r', 'km', 'p']) t[k] += z[k];
     }
+    for (const t of teams.values()) t.p = Math.round(t.p * t.faktor);
     const liste = [...teams.values()].sort((a, b) => b.p - a.p || a.name.localeCompare(b.name, 'de'));
     liste.forEach((t, i) => { t.platz = i && liste[i - 1].p === t.p ? liste[i - 1].platz : i + 1; }); // gleiche Punkte, gleicher Platz
     return { liste, ohne };
@@ -282,28 +288,49 @@ window.Chef = (function () {
   function ranglisteText(name, liste) {
     const z = n => n.toLocaleString('de-DE');
     return [`🏆 Rangliste Gelbe Säcke ${name}`, '', ...liste.map(t => `${['🥇', '🥈', '🥉'][t.platz - 1] || t.platz + '.'} ${t.name}: ${z(t.p)} Punkte (${z(t.ok)} Häuser, ${z(t.r)} Rollen, ca. ${z(Math.round(t.km))} km)`),
-      '', 'Punkte = (Häuser + Rollen) × Streckenfaktor'].join('\n');
+      '', 'Punkte = (Häuser + Rollen) × Streckenfaktor', ...(liste.some(t => t.faktor !== 1) ? [`Zusammen gefahrene Teams: Summe × ${[...new Set(liste.filter(t => t.faktor !== 1).map(t => z(t.faktor)))].join(' bzw. ')}`] : [])].join('\n');
+  }
+
+  function gespannDialog() {
+    const pfad = `gespann/${G.runde().id}`, roh = Stand.hole(pfad) || {}, liste = gespanne(roh, Stand.hole('teams') || {}), belegt = new Set(Object.values(roh).flatMap(g => Object.keys(g.teams || {})));
+    const frei = G.teams().filter(t => !belegt.has(t.id) && G.sektionen.some(s => G.sekStand(s.id).team === t.id)), z = n => n.toLocaleString('de-DE');
+    G.dialog(`<h2>Teams zusammenlegen</h2><p>Für Teams, die zusammen gefahren sind. In der Rangliste werden ihre Punkte addiert und mit dem Faktor malgenommen, weil sie es zu zweit beim Abhaken leichter hatten.</p>
+      ${liste.map(g => `<div class="team-zeile"><span><b>${G.esc(g.namen.join(' und '))}</b><br><span class="klein">Faktor ${z(g.faktor)}</span></span><button class="knopf" data-weg="${G.esc(g.id)}">Trennen</button></div>`).join('')}
+      ${frei.length > 1 ? `<form id="g-form">${frei.map(t => `<label class="g-team"><input type="checkbox" value="${G.esc(t.id)}"> ${G.esc(t.name)}</label>`).join('')}
+        <label class="klein" for="g-f">Faktor</label><input id="g-f" class="feld" inputmode="decimal" value="${z(GESPANN_FAKTOR)}">
+        <p class="z-fehler" id="g-fehler" role="alert"></p><button class="knopf voll l-breit" id="g-ja">Zusammenlegen</button></form>` : ''}
+      <button class="menue-punkt" data-zu>Schließen</button>`);
+    // Der Live-Strom liefert die Änderung kurz nach der Antwort, deshalb direkt mit dem neuen Wert weiterzeichnen
+    const speichern = async (knopf, id, wert) => { if (await tue(knopf, () => Stand.chefSchreibe({ [`${pfad}/${id}`]: wert }), wert ? 'Zusammengelegt' : 'Getrennt')) { G.dialogZu(); setTimeout(() => bericht('', true), 600); } };
+    G.$('dialog-inhalt').querySelectorAll('[data-weg]').forEach(b => { b.onclick = () => speichern(b, b.dataset.weg, null); });
+    if (G.$('g-form')) G.$('g-form').onsubmit = e => {
+      e.preventDefault(); const ids = [...G.$('g-form').querySelectorAll('input:checked')].map(x => x.value), f = Number(G.$('g-f').value.trim().replace(',', '.'));
+      if (ids.length < 2) { G.$('g-fehler').textContent = 'Bitte mindestens zwei Teams auswählen.'; return; }
+      if (!(f > 0 && f <= 2)) { G.$('g-fehler').textContent = 'Bitte einen Faktor zwischen 0 und 2 eingeben, z. B. 0,9.'; return; }
+      speichern(G.$('g-ja'), 'g' + Date.now().toString(36), { teams: Object.fromEntries(ids.map(id => [id, true])), faktor: f });
+    };
   }
 
   async function bericht(jahr, rang) {
     const aktiv = G.runde(), $ = G.$; let archiv = {}, d, ohneNetz = false;
     try { archiv = await Stand.lade(`archiv/${Stand.code}`, 'shallow=true') || {}; } catch (e) { ohneNetz = true; }
     if (jahr && jahr !== aktiv.id) { try { d = await Stand.lade(`archiv/${Stand.code}/${jahr}`); } catch (e) { G.toast('Keine Verbindung'); return; } }
-    if (!d) { jahr = aktiv.id; d = { id: aktiv.id, name: aktiv.name, proRolle: aktiv.proRolle, sektionen: auswerten(Stand.hole(`stand/${jahr}`) || {}, Stand.hole('teams') || {}) }; }
+    if (!d) { jahr = aktiv.id; d = { id: aktiv.id, name: aktiv.name, proRolle: aktiv.proRolle, teams: Stand.hole('teams'), gespann: Stand.hole(`gespann/${jahr}`), sektionen: auswerten(Stand.hole(`stand/${jahr}`) || {}, Stand.hole('teams') || {}) }; }
+    const paare = gespanne(d.gespann, d.teams || {});
     const zahl = n => n.toLocaleString('de-DE'), offenN = Stand.status().offen;
     const jahre = [...new Set([aktiv.id, ...Object.keys(archiv)])].sort().reverse();
     let pro = +d.proRolle || 0;
     const zeichneRang = () => {
-      const { liste, ohne } = rangliste(d.sektionen), km = n => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      const { liste, ohne } = rangliste(d.sektionen, paare), km = n => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
       const g = summe(d.sektionen.flatMap(s => s.strassen)), max = Math.max(1, ...liste.map(t => t.p));
       $('be-inhalt').innerHTML = `<div class="rang"><h1>Rangliste Gelbe Säcke ${G.esc(d.name || 'Testlauf')}</h1>
         <p class="klein">Gemeinde Aichhalden · Stand ${jetzt()} · ${zahl(g.ok)} Häuser · ${zahl(g.r)} Rollen${g.ok < g.n ? ` · <b>Zwischenstand, ${zahl(g.n - g.ok)} Häuser noch offen</b>` : ''}</p>
         <table><thead><tr><th>Platz</th><th>Team</th><th>Häuser</th><th>Rollen</th><th>km ca.</th><th>Faktor</th><th>Punkte</th></tr></thead>
-        ${liste.map(t => `<tbody${t.platz < 4 ? ' class="vorn"' : ''}><tr class="r-team"><td>${t.platz}</td><td>${G.esc(t.name)}<div class="r-balken"><i style="width:${(100 * t.p / max).toFixed(1)}%"></i></div></td><td>${zahl(t.ok)}</td><td>${zahl(t.r)}</td><td>${km(t.km)}</td><td></td><td>${zahl(t.p)}</td></tr>
+        ${liste.map(t => `<tbody${t.platz < 4 ? ' class="vorn"' : ''}><tr class="r-team"><td>${t.platz}</td><td>${G.esc(t.name)}<div class="r-balken"><i style="width:${(100 * t.p / max).toFixed(1)}%"></i></div></td><td>${zahl(t.ok)}</td><td>${zahl(t.r)}</td><td>${km(t.km)}</td><td>${t.faktor === 1 ? '' : '× ' + t.faktor.toLocaleString('de-DE', { minimumFractionDigits: 2 })}</td><td>${zahl(t.p)}</td></tr>
         ${t.sek.map(s => `<tr class="r-sek"><td></td><td>${G.esc(s.id)} ${G.esc(s.titel)}</td><td>${zahl(s.ok)}</td><td>${zahl(s.r)}</td><td>${km(s.km)}</td><td>${s.faktor.toLocaleString('de-DE', { minimumFractionDigits: 2 })}</td><td>${zahl(s.p)}</td></tr>`).join('')}</tbody>`).join('')}</table>
         ${liste.length ? '' : '<p>Noch keiner Sektion ist ein Team zugeteilt.</p>'}
         ${ohne.length ? `<p class="klein">Ohne Team und deshalb nicht gewertet: ${ohne.map(s => G.esc(s.id)).join(', ')}</p>` : ''}
-        <p class="r-formel"><b>Punkte = (Häuser + Rollen) × Streckenfaktor</b><br>Der Faktor gleicht weite Wege mit dem Auto aus: 1 + 2 × km ÷ Häuser der Sektion. Ein gefahrener Kilometer zählt also so viel wie zwei Häuser. Die Kilometer sind geschätzt: kürzeste Runde ab Ortsmitte zu allen Häusern und zurück, berechnet mit OpenStreetMap (© OpenStreetMap-Mitwirkende).</p></div>`;
+        <p class="r-formel"><b>Punkte = (Häuser + Rollen) × Streckenfaktor</b><br>${liste.some(t => t.faktor !== 1) ? 'Teams, die zusammen gefahren sind, zählen als eines. Ihre Summe wird mit dem Faktor neben dem Namen malgenommen, weil sie es beim Abhaken leichter hatten.<br>' : ''}Der Streckenfaktor gleicht weite Wege mit dem Auto aus: 1 + 2 × km ÷ Häuser der Sektion. Ein gefahrener Kilometer zählt also so viel wie zwei Häuser. Die Kilometer sind geschätzt: kürzeste Runde ab Ortsmitte zu allen Häusern und zurück, berechnet mit OpenStreetMap (© OpenStreetMap-Mitwirkende).</p></div>`;
     };
     const zeichneBericht = () => {
       const sp = x => `<td>${zahl(x.n)}</td><td>${zahl(x.ok)}</td><td>${zahl(x.n - x.ok)}</td><td><b>${zahl(x.r)}</b></td>${pro ? `<td><b>${zahl(x.r * pro)}</b></td>` : ''}`;
@@ -320,7 +347,7 @@ window.Chef = (function () {
     const zeichne = rang ? zeichneRang : zeichneBericht, datei = rang ? `Gelbe-Saecke-Rangliste-${d.name || 'Testlauf'}` : `Gelbe-Saecke-${jahr === 'start' ? 'Testlauf' : jahr}-Auswertung`;
     $('bericht').innerHTML = `<div class="be-leiste"><button class="knopf" id="be-zu">‹ Zurück</button>
       <label>Jahr <select id="be-jahr" class="feld">${jahre.map(j => `<option value="${G.esc(j)}"${j === jahr ? ' selected' : ''}>${j === 'start' ? 'Testlauf' : G.esc(j)}</option>`).join('')}</select></label>
-      ${rang ? '<button class="knopf" id="be-teilen">Als Text teilen</button>' : `<label>Säcke je Rolle <input id="be-pro" class="feld" type="number" min="0" max="100" inputmode="numeric" placeholder="?" value="${pro || ''}"${jahr !== aktiv.id ? ' disabled' : ''}></label>
+      ${rang ? '<button class="knopf" id="be-teilen">Als Text teilen</button>' + (jahr === aktiv.id ? '<button class="knopf" id="be-paar">Teams zusammenlegen</button>' : '') : `<label>Säcke je Rolle <input id="be-pro" class="feld" type="number" min="0" max="100" inputmode="numeric" placeholder="?" value="${pro || ''}"${jahr !== aktiv.id ? ' disabled' : ''}></label>
       <button class="knopf" id="be-csv">Excel-Datei</button><button class="knopf" id="be-md">Jahresübersicht (.md)</button>`}<button class="knopf" id="be-art">${rang ? 'Auswertung' : '🏆 Rangliste'}</button><button class="knopf voll" id="be-druck">🖨 Drucken</button></div>
       ${ohneNetz || offenN || !Stand.status().verbunden ? '<p class="be-warn">Dieses Handy ist gerade nicht auf dem neuesten Stand. Bitte mit Internet neu öffnen.</p>' : ''}<div id="be-inhalt"></div>`;
     zeichne(); $('start').hidden = true; $('bericht').hidden = false; scrollTo(0, 0);
@@ -329,8 +356,9 @@ window.Chef = (function () {
     $('be-art').onclick = () => bericht(jahr, !rang);
     $('be-druck').onclick = () => { const t = document.title; document.title = datei; print(); document.title = t; };
     if (rang) {
+      if ($('be-paar')) $('be-paar').onclick = gespannDialog;
       $('be-teilen').onclick = async () => {
-        const text = ranglisteText(d.name || 'Testlauf', rangliste(d.sektionen).liste);
+        const text = ranglisteText(d.name || 'Testlauf', rangliste(d.sektionen, paare).liste);
         try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); G.toast('Rangliste kopiert, jetzt in WhatsApp einfügen'); } } catch (e) { if (e.name !== 'AbortError') G.toast('Teilen nicht möglich'); }
       };
       return;

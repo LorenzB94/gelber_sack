@@ -225,6 +225,10 @@ a { color: inherit; }
 .b-navi { font-size: 13px; font-weight: 600; color: var(--grau); margin: 14px 0 -4px; }
 @media screen and (max-width: 480px) { .bericht table { font-size: 13px; } .bericht th, .bericht td { padding: 5px 3px; } .bericht th { font-size: 11px; } }
 
+.g-team { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--linie); }
+.g-team input { width: 22px; height: 22px; }
+.rang .r-team td:nth-child(6) { white-space: nowrap; }
+
 /* Austragung beendet: nur noch ansehen */
 .beendet .anz button, .beendet #b-rollen, .beendet #b-erledigt, .beendet #b-weg, .beendet #ladung-neu { display: none; }
 .beendet .s-warnung { background: var(--ink); }

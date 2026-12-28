@@ -7,6 +7,7 @@
  *   stand/<Jahr>/<Sektion>/notiz   Text
  *   stand/<Jahr>/<Sektion>/haus/<Straße|Nr>  { r: Rollen, t: Zeit, v: Team }
  *   ladung/<Jahr>/<id>             { n: Rollen, an: Team, von: Team, t: Zeit, v: Team }  nur an = eingeladen, nur von = zurück ins Lager
+ *   gespann/<Jahr>/<id>            { teams: { Team: true }, faktor }  in der Rangliste zusammengelegte Teams
  *   beendet/<Jahr>                Zeit, zu der der Chef die Austragung beendet hat. Danach nimmt die Datenbank keine Haken mehr an
  * protokoll/<Zugangscode>/<Jahr>/<id>   { t, p: Pfad unter stand/<Jahr>, a: alt, n: neu, v: Team }
  * sicherung/<Zugangscode>/liste|daten|ladung/<id>   vor jedem Eingriff des Chefs angelegt

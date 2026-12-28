@@ -89,6 +89,8 @@ In den Tabellen heißt `12=2` zwei Rollen bei Nr. 12, `12=0` Haus nicht vorhande
 
 **Punkte = (erledigte Häuser + Rollen) × Streckenfaktor**, je Sektion gerechnet und je Team addiert. Gewertet wird das Team, dem die Sektion zugeteilt ist.
 
+Teams, die zusammen gefahren sind, legt der Chef in der Rangliste über **Teams zusammenlegen** zu einem zusammen. Ihre Punkte werden addiert und mit einem Faktor (Vorgabe 0,9) malgenommen.
+
 **Streckenfaktor = 1 + 2 × km ÷ Häuser.** Ein Kilometer zählt damit so viel wie zwei Häuser (Annahme: 1 km etwa 2 Minuten, ein Haus etwa 1 Minute). Die Kilometer sind die geschätzte kürzeste Runde ab Ortsmitte (Kirchplatz Aichhalden bzw. Kirchgasse Rötenberg) zu allen Häusern und zurück, auf dem Straßennetz von OpenStreetMap.
 
 Kilometer und Faktoren stehen in `app/strecken.js` und dürfen dort von Hand geändert werden. Haben sich Sektionen oder Häuser geändert, erst `PDF erzeugen.bat`, dann `tools\strecken-berechnen.ps1` starten. Das überschreibt Änderungen von Hand. Startpunkt und Gewicht je Kilometer stehen oben im Skript.
