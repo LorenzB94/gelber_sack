@@ -52,6 +52,14 @@ $regeln = @"
             ".validate": "newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 60"
           }
         },
+        "ladung": {
+          "`$jahr": {
+            "`$id": {
+              ".write": "$jahrAktiv && (!data.exists() || !newData.exists())",
+              ".validate": "newData.child('n').isNumber() && newData.child('n').val() > 0 && newData.child('n').val() <= 5000 && newData.child('t').isNumber() && newData.child('v').isString() && (newData.child('an').isString() || newData.child('von').isString())"
+            }
+          }
+        },
         "stand": {
           "`$jahr": {
             "`$sektion": {

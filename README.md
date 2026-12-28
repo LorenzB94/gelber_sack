@@ -48,6 +48,8 @@ Die App liegt in `app/` und läuft unter <https://lorenzb94.github.io/gelber_sac
 - **Karte:** Haus antippen, mit − und + die Anzahl Rollen einstellen, „eingeworfen“ drücken. ◎ springt zum eigenen Standort und folgt ihm, ⤢ zeigt die ganze Sektion. „Mit dem Auto“ und „Zu Fuß“ starten die Navigation. „Haus gibt es nicht mehr“ setzt 0 Rollen, das Haus wird grau mit ✕.
 - **Straße für Straße:** Straße auf der Karte (oder ihren Namen in der Liste) antippen, dann zeigen Karte und Liste nur noch diese Straße. ‹ und › blättern, „Alle“ zeigt wieder die ganze Sektion.
 - **Liste:** Haus antippen hakt mit 1 Rolle ab (oder mit der Zahl *Haushalte* aus der Liste). Danach erscheinen daneben − und + für die Anzahl Rollen. 📍 öffnet das Haus auf der Karte.
+- **Rollen im Auto:** Jedes Team trägt ein, wie viele Rollen es einlädt, an ein anderes Team abgibt oder ins Lager zurückbringt. Beim Abhaken zählt die App herunter. Alle sehen, wer noch wie viele Rollen hat und wem für seine offenen Häuser welche fehlen.
+- **Vorgabe aus dem Vorjahr:** Je Sektion steht neben den Häusern, wie viele Rollen voraussichtlich nötig sind, und jedes Haus ist mit der Rollenzahl vom Vorjahr vorbelegt. Häuser, die es damals nicht gab, erscheinen mit ✕ und zählen nicht mit. Steht dort wieder eines: antippen und Rollen eintragen.
 - **Menü ⋯ in der Übersicht:** Teams anlegen, Link verschicken, Anleitung, Chef-Bereich.
 - **Anleitung mit Bildern:** `app/anleitung.html`, zum Drucken `docs/Anleitung.pdf`.
 - **Ohne Netz** läuft die App weiter und sendet die Haken später. Bereits angesehene Kartenausschnitte bleiben gespeichert.
@@ -61,6 +63,7 @@ Menü ⋯ → **Chef-Bereich**. Das Passwort steht in `zugang/master-passwort.tx
 - **Aichhalden gesamt / Rötenberg gesamt:** alle Sektionen eines Ortsteils als eine große Sektion, mit Karte, Liste, Straße für Straße, Abhaken, Rollen und Notizen. Die Straßen haben die Sektionsfarben aus der PDF. Jeder Haken landet in der richtigen Sektion. Auch direkt auf der Startseite, solange der Chef angemeldet ist.
 - **Auswertung:** Häuser, erledigt, offen, Rollen (und Säcke, wenn „Säcke je Rolle“ eingetragen ist) je Sektion und Straße. Zum Drucken oder als Excel-Datei (CSV), auch für archivierte Jahre.
 - **Rangliste:** alle Teams nach Punkten auf einer A4-Seite, zum Drucken, als PDF oder als Text zum Teilen (z. B. WhatsApp), auch für archivierte Jahre. Siehe unten.
+- **Jahresübersicht (.md):** Knopf in der Auswertung, Rollen je Sektion, Straße und Haus als Vorgabe für das nächste Jahr. Siehe unten.
 - **Letzte Änderungen:** einzelne Änderungen oder alles ab einem Zeitpunkt zurücknehmen.
 - **Sicherungen:** entstehen automatisch vor jedem Eingriff und lassen sich wiederherstellen.
 - **Zurücksetzen:** eine Sektion oder alles.
@@ -69,6 +72,17 @@ Menü ⋯ → **Chef-Bereich**. Das Passwort steht in `zugang/master-passwort.tx
 Neues Passwort: `tools\regeln-erzeugen.ps1 -NeuesPasswort`, danach die Regeln in Firebase neu veröffentlichen (Schritt 3 unten).
 
 Aufbau und Schnittstellen: `docs/architektur.html` oder `docs/Architektur.pdf`.
+
+### Von Jahr zu Jahr
+
+Jede Austragung ist die Vorgabe für die nächste. Es zählt immer nur das letzte Jahr, die älteren Dateien bleiben zum Vergleichen in `fahrer/`.
+
+1. Nach dem Austragen: Chef-Bereich → Auswertung → **Jahresübersicht (.md)**. Die PDF bleibt der Nachweis zum Abheften.
+2. Die Datei (z. B. `2027_12_28.md`) in den Ordner `fahrer/` legen.
+3. `PDF erzeugen.bat` starten. Das schreibt `app/vorjahr.js` und druckt die Vorgabe auch in die Papierlisten. Nur für die App reicht `tools\vorjahr-uebernehmen.ps1`.
+4. Committen und pushen, danach im Chef-Bereich **Neues Jahr starten**.
+
+In den Tabellen heißt `12=2` zwei Rollen bei Nr. 12, `12=0` Haus nicht vorhanden, `12=?` nicht ausgetragen. Die Werte dürfen von Hand geändert werden. Namen und Notizen stehen nicht darin, weil das Repo öffentlich ist.
 
 ### Rangliste: Formel und Streckenfaktor
 
@@ -129,15 +143,19 @@ gelber_sack/
 │   ├── index.html, app.js, app.css, sw.js, Icons
 │   ├── stand.js           gemeinsamer Stand (Teams, Haken, Rollen)
 │   ├── chef.js            Chef-Bereich (Auswertung, Rückgängig, neues Jahr)
+│   ├── ladung.js          Rollen im Auto je Team
+│   ├── vorjahr.js         Rollen je Haus aus dem Vorjahr (erzeugt)
 │   ├── strecken.js        Kilometer und Streckenfaktor je Sektion (Rangliste)
 │   ├── anleitung.html     Anleitung mit Bildern (bilder/)
 │   ├── config.js          Adresse der Datenbank
 │   ├── daten.json         Sektionen, Straßen, Häuser (von pdf-erzeugen.ps1 erzeugt)
 │   └── lib/               Leaflet 1.9.4 (Kartenbibliothek, BSD-Lizenz)
+├── fahrer/                Jahresübersichten aus der App (JJJJ_MM_TT.md)
 ├── docs/                  Architektur und Anleitung (PDF)
 ├── tools/
 │   ├── regeln-erzeugen.ps1  Datenbank-Regeln und Master-Passwort
 │   ├── pdf-erzeugen.ps1   PDF-Generator (schreibt auch app/daten.json)
+│   ├── vorjahr-uebernehmen.ps1  neueste Jahresübersicht aus fahrer/ übernehmen
 │   ├── strecken-berechnen.ps1  Kilometer und Streckenfaktor neu berechnen
 │   ├── karte-laden.ps1    OpenStreetMap-Daten neu laden
 │   ├── hauskoordinaten-laden.ps1   amtliche Hauskoordinaten neu laden

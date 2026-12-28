@@ -82,6 +82,9 @@ table.sektionen .klein { font-size: 6.6pt; line-height: 1.25; }
 .haus .hnr { font-size: 11pt; font-weight: 700; white-space: nowrap; }
 .haus .hh { font-size: 6.5pt; font-weight: 700; background: #ffcc00; border-radius: 0.8mm; padding: 0 0.8mm; margin-left: auto; white-space: nowrap; }
 .pr { display: inline-block; font-size: 6.5pt; font-weight: 800; color: #fff; background: #d6336c; border-radius: 50%; width: 3.2mm; height: 3.2mm; line-height: 3.2mm; text-align: center; margin-left: 0.8mm; }
+.haus.weg { background: #eeece8; color: #6b6b6b; border-style: dashed; }
+.haus.weg .box { border-color: #8a857c; background: none; text-align: center; font-size: 8pt; font-weight: 800; line-height: 3.2mm; }
+.haus.weg .hnr { text-decoration: line-through; font-weight: 400; }
 .haus.leer { border-style: dashed; }
 .haus .linie { flex: 1; border-bottom: 0.25mm dotted #8a857c; height: 4mm; }
 .notizen { margin-top: 4mm; border: 0.3mm solid #cfcac1; border-radius: 2mm; padding: 2mm 3mm; break-inside: avoid; }

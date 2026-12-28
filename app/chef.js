@@ -53,10 +53,10 @@ window.Chef = (function () {
   // ------------------------------------------------------------ Sicherung
   /** Liefert die Einträge, die zusammen mit dem Eingriff in einem Zug geschrieben werden */
   async function sicherungsEintrag(grund) {
-    const jahr = G.runde().id, stand = await Stand.lade(`raum/${Stand.code}/stand/${jahr}`), id = Date.now().toString(36);
+    const jahr = G.runde().id, [stand, ladung] = await Promise.all(['stand', 'ladung'].map(x => Stand.lade(`raum/${Stand.code}/${x}/${jahr}`))), id = Date.now().toString(36);
     if (!stand) return {};
     let ok = 0; for (const s in stand) ok += Object.keys(stand[s].haus || {}).length;
-    return { [`/sicherung/${Stand.code}/liste/${id}`]: { t: Date.now(), grund, jahr, haeuser: ok }, [`/sicherung/${Stand.code}/daten/${id}`]: stand };
+    return { [`/sicherung/${Stand.code}/liste/${id}`]: { t: Date.now(), grund, jahr, haeuser: ok }, [`/sicherung/${Stand.code}/daten/${id}`]: stand, [`/sicherung/${Stand.code}/ladung/${id}`]: ladung };
   }
   async function sicherungen() {
     G.dialog('<h2>Sicherungen</h2><p>Wird geladen …</p>');
@@ -71,8 +71,8 @@ window.Chef = (function () {
       if (b.dataset.sicher !== '1') { b.dataset.sicher = '1'; b.textContent = 'Wirklich?'; return; }
       const id = b.dataset.id;
       if (await tue(b, async () => {
-        const alt = await Stand.lade(`sicherung/${Stand.code}/daten/${id}`); if (!alt) throw new Error('Sicherung ist leer');
-        await Stand.chefSchreibe(Object.assign(await sicherungsEintrag(`vor Wiederherstellung vom ${zeit(l[id].t)}`), { [`stand/${jahr}`]: alt }));
+        const [alt, lad] = await Promise.all(['daten', 'ladung'].map(x => Stand.lade(`sicherung/${Stand.code}/${x}/${id}`))); if (!alt) throw new Error('Sicherung ist leer');
+        await Stand.chefSchreibe(Object.assign(await sicherungsEintrag(`vor Wiederherstellung vom ${zeit(l[id].t)}`), { [`stand/${jahr}`]: alt }, lad ? { [`ladung/${jahr}`]: lad } : {}));
       }, 'Stand wiederhergestellt')) sicherungen();
     }; });
   }
@@ -80,7 +80,7 @@ window.Chef = (function () {
   // ------------------------------------------------------------ Zurücksetzen
   function zuruecksetzen(vorwahl) {
     G.dialog(`<h2>Zurücksetzen</h2><p>Haken und Rollen werden <b>bei allen Teams</b> gelöscht. Die Teams bleiben zugeteilt. Vorher wird automatisch gesichert.</p>
-      <select id="c-wahl" class="feld" aria-label="Was zurücksetzen"><option value="">Alle Sektionen (auch Notizen)</option>${G.sektionen.map(s => `<option value="${G.esc(s.id)}"${s.id === vorwahl ? ' selected' : ''}>${G.esc(s.id)} · ${G.esc(s.titel)}</option>`).join('')}</select>
+      <select id="c-wahl" class="feld" aria-label="Was zurücksetzen"><option value="">Alle Sektionen (auch Notizen und Rollen im Auto)</option>${G.sektionen.map(s => `<option value="${G.esc(s.id)}"${s.id === vorwahl ? ' selected' : ''}>${G.esc(s.id)} · ${G.esc(s.titel)}</option>`).join('')}</select>
       <div class="reihe"><button class="knopf" data-zu>Abbrechen</button><button class="knopf voll" id="c-ja">Zurücksetzen</button></div>${ZURUECK}`);
     zurueckKnopf();
     G.$('c-wahl').onchange = () => { G.$('c-ja').dataset.sicher = ''; G.$('c-ja').textContent = 'Zurücksetzen'; };
@@ -89,6 +89,7 @@ window.Chef = (function () {
       if (b.dataset.sicher !== '1') { b.dataset.sicher = '1'; b.textContent = id ? `${id} wirklich löschen?` : 'Wirklich alles löschen?'; return; }
       if (await tue(b, async () => {
         const a = await sicherungsEintrag(id ? `vor Zurücksetzen von ${id}` : 'vor Zurücksetzen aller Sektionen');
+        if (!id) a[`ladung/${G.runde().id}`] = null;
         for (const s of G.sektionen) if (!id || s.id === id) { a[`${G.sekPfad(s.id)}/haus`] = null; if (!id) a[`${G.sekPfad(s.id)}/notiz`] = null; }
         await Stand.chefSchreibe(a);
       }, 'Zurückgesetzt')) menue();
@@ -149,10 +150,12 @@ window.Chef = (function () {
     const r = G.runde(), d = new Date();
     G.dialog(`<h2>Neues Jahr starten</h2>
       <p>${G.esc(jahrName(r))} wird ins Archiv gelegt und bleibt dort unveränderlich zum Ausdrucken. Danach stehen alle Häuser auf offen, <b>bei allen Teams</b>. Die Teams bleiben zugeteilt.</p>
+      ${r.name && G.VORJAHR.name !== r.name ? `<p class="be-warn">Die Vorgabe in der App stammt noch von ${G.esc(G.VORJAHR.name || 'keinem Jahr')}. Lade die Jahresübersicht herunter und übernimm sie ins Projekt, damit Rollen und fehlende Häuser aus ${G.esc(r.name)} vorgegeben sind.</p><button class="knopf" id="c-md">Jahresübersicht (.md) herunterladen</button>` : ''}
       <form id="c-form"><label class="klein" for="c-tag">Tag der Austragung</label><input id="c-tag" type="date" class="feld" required value="${r.id === 'start' ? '2026-12-28' : `${d.getFullYear()}-${zweistellig(d.getMonth() + 1)}-${zweistellig(d.getDate())}`}">
       <p class="z-fehler" id="c-fehler" role="alert"></p>
       <div class="reihe"><button type="button" class="knopf" data-zu>Abbrechen</button><button class="knopf voll" id="c-start">Starten</button></div></form>${ZURUECK}`);
     zurueckKnopf();
+    if (G.$('c-md')) G.$('c-md').onclick = () => speichereMd(r.name, mitFehlenden(Stand.hole(`stand/${r.id}`) || {}));
     G.$('c-form').onsubmit = async e => {
       e.preventDefault(); const tag = G.$('c-tag').value, jahr = tag.slice(0, 4), b = G.$('c-start'), f = G.$('c-fehler'); f.textContent = '';
       if (jahr === r.id) { f.textContent = `Das Jahr ${jahr} läuft bereits. Zum Leeren „Sektion oder alles zurücksetzen“ verwenden.`; return; }
@@ -160,10 +163,10 @@ window.Chef = (function () {
       const ok = await tue(b, async () => {
         const [da, raum] = await Promise.all([Stand.lade(`archiv/${Stand.code}/${jahr}/id`), Stand.lade(`raum/${Stand.code}`)]);
         if (da) throw new Error(`${jahr} liegt schon im Archiv`);
-        const stand = ((raum || {}).stand || {})[r.id] || {}, teams = (raum || {}).teams || {};
+        const stand = mitFehlenden(((raum || {}).stand || {})[r.id] || {}), ladung = ((raum || {}).ladung || {})[r.id] || null, teams = (raum || {}).teams || {};
         const a = {
-          [`/archiv/${Stand.code}/${r.id}`]: { id: r.id, name: r.name || '', proRolle: r.proRolle || null, beendet: Date.now(), stand, teams, sektionen: auswerten(stand, teams) },
-          [`stand/${r.id}`]: null, runde: { id: jahr, name: tag.split('-').reverse().join('.'), proRolle: r.proRolle || null }
+          [`/archiv/${Stand.code}/${r.id}`]: { id: r.id, name: r.name || '', proRolle: r.proRolle || null, beendet: Date.now(), stand, teams, ladung, sektionen: auswerten(stand, teams) },
+          [`stand/${r.id}`]: null, [`ladung/${r.id}`]: null, runde: { id: jahr, name: tag.split('-').reverse().join('.'), proRolle: r.proRolle || null }
         };
         for (const s of G.sektionen) { const t = (stand[s.id] || {}).team; if (t && teams[t] && !teams[t].weg) a[`stand/${jahr}/${s.id}/team`] = t; }
         await Stand.chefSchreibe(a);
@@ -178,9 +181,51 @@ window.Chef = (function () {
       const x = stand[s.id] || {}, haus = x.haus || {};
       return { id: s.id, titel: s.titel, ortsteil: s.ortsteil, strecke: strecke(s.id), // Strecke mit ins Archiv, damit alte Ranglisten gleich bleiben
         team: ((teams[x.team] || {}).name) || s.team || '', notiz: x.notiz || '',
-        strassen: s.strassen.map(st => { let ok = 0, r = 0; for (const h of st.haeuser) { const e = haus[G.hausKey(st, h)]; if (e) { ok++; r += +e.r || 0; } } return { name: st.name, n: st.haeuser.length, ok, r }; }) };
+        strassen: s.strassen.map(st => { let n = 0, ok = 0, r = 0; for (const h of st.haeuser) { const e = haus[G.hausKey(st, h)]; if (e) { ok++; r += +e.r || 0; } if (e || G.vorjahr(st, h) !== 0) n++; } return { name: st.name, n, ok, r }; }) };
     });
   }
+  // ------------------------------------------------------------ Jahresübersicht (.md) für das Projekt
+  /** Stand samt der Häuser, die schon im Vorjahr fehlten und deshalb keinen eigenen Eintrag haben */
+  function mitFehlenden(stand) {
+    const neu = JSON.parse(JSON.stringify(stand));
+    for (const s of G.sektionen) for (const st of s.strassen) for (const h of st.haeuser) {
+      const k = G.hausKey(st, h); if (G.vorjahr(st, h) !== 0 || ((neu[s.id] || {}).haus || {})[k]) continue;
+      const x = neu[s.id] = neu[s.id] || {}; (x.haus = x.haus || {})[k] = { r: 0, t: 0, v: '' };
+    }
+    return neu;
+  }
+  /** Rollen je Sektion, Straße und Haus. tools/vorjahr-uebernehmen.ps1 liest die Tabellen wieder ein.
+   *  Bewusst ohne Namen und Notizen, weil das Projekt öffentlich ist. */
+  function jahresMd(name, stand) {
+    const z = n => String(n), zeile = (...x) => `| ${x.join(' | ')} |`, teile = [], alles = { da: 0, weg: 0, offen: 0, r: 0 }, vgl = G.VORJAHR.name && G.VORJAHR.name !== name, oben = []; let vorSumme = 0;
+    for (const s of G.sektionen) {
+      const haus = (stand[s.id] || {}).haus || {}, x = { da: 0, weg: 0, offen: 0, r: 0 }, reihen = []; let vor = 0;
+      for (const st of s.strassen) {
+        let da = 0, r = 0; const nr = st.haeuser.map(h => {
+          const e = haus[G.hausKey(st, h)]; vor += G.vorjahr(st, h) || 0;
+          if (e && !+e.r) { x.weg++; return `${h.nr}=0`; }
+          da++; if (!e) { x.offen++; return `${h.nr}=?`; } r += +e.r; return `${h.nr}=${+e.r}`;
+        });
+        x.da += da; x.r += r; reihen.push(zeile(st.name, z(da), z(r), nr.join(', ')));
+      }
+      for (const k in x) alles[k] += x[k]; vorSumme += vor;
+      oben.push(zeile(`${s.id} ${s.titel}`, z(x.da), z(x.weg), z(x.offen), `**${x.r}**`, ...(vgl ? [z(vor)] : [])));
+      teile.push('', `## ${s.id} – ${s.titel}`, '', `${x.da} Häuser · ${x.r} Rollen · ${x.weg} nicht vorhanden${x.offen ? ` · ${x.offen} nicht ausgetragen` : ''}`, '', '| Straße | Häuser | Rollen | Rollen je Hausnummer |', '|---|---:|---:|---|', ...reihen);
+    }
+    return [`# Austragung ${name}`, '', `Stand ${jetzt()}. Diese Datei ist die Vorgabe für die nächste Austragung.`, '', 'Rollen je Hausnummer: `12=2` heißt 2 Rollen bei Nr. 12, `=0` Haus nicht vorhanden, `=?` nicht ausgetragen.', '',
+      '## Rollen je Sektion', '', `| Sektion | Häuser | nicht vorhanden | nicht ausgetragen | Rollen |${vgl ? ` Rollen ${G.VORJAHR.name} |` : ''}`, `|---|---:|---:|---:|---:|${vgl ? '---:|' : ''}`, ...oben,
+      zeile('**Gesamt**', z(alles.da), z(alles.weg), z(alles.offen), `**${alles.r}**`, ...(vgl ? [z(vorSumme)] : [])), ...teile, ''].join('\n');
+  }
+  function speichere(name, inhalt, typ) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([inhalt], { type: typ + ';charset=utf-8' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  /** 28.12.2026 -> 2026_12_28.md, so erwartet es der Ordner fahrer/ */
+  function speichereMd(name, stand) {
+    const datum = /^\d\d\.\d\d\.\d{4}$/.test(name || '') ? name.split('.').reverse().join('_') : 'Testlauf';
+    speichere(`${datum}.md`, jahresMd(name || 'Testlauf', stand), 'text/markdown');
+  }
+
   const summe = liste => liste.reduce((a, x) => ({ n: a.n + x.n, ok: a.ok + x.ok, r: a.r + x.r }), { n: 0, ok: 0, r: 0 });
   // ------------------------------------------------------------ Rangliste
   // Punkte je Sektion = (erledigte Häuser + Rollen) × Streckenfaktor. Kilometer und Faktoren: strecken.js
@@ -240,7 +285,7 @@ window.Chef = (function () {
     $('bericht').innerHTML = `<div class="be-leiste"><button class="knopf" id="be-zu">‹ Zurück</button>
       <label>Jahr <select id="be-jahr" class="feld">${jahre.map(j => `<option value="${G.esc(j)}"${j === jahr ? ' selected' : ''}>${j === 'start' ? 'Testlauf' : G.esc(j)}</option>`).join('')}</select></label>
       ${rang ? '<button class="knopf" id="be-teilen">Als Text teilen</button>' : `<label>Säcke je Rolle <input id="be-pro" class="feld" type="number" min="0" max="100" inputmode="numeric" placeholder="?" value="${pro || ''}"${jahr !== aktiv.id ? ' disabled' : ''}></label>
-      <button class="knopf" id="be-csv">Excel-Datei</button>`}<button class="knopf" id="be-art">${rang ? 'Auswertung' : '🏆 Rangliste'}</button><button class="knopf voll" id="be-druck">🖨 Drucken</button></div>
+      <button class="knopf" id="be-csv">Excel-Datei</button><button class="knopf" id="be-md">Jahresübersicht (.md)</button>`}<button class="knopf" id="be-art">${rang ? 'Auswertung' : '🏆 Rangliste'}</button><button class="knopf voll" id="be-druck">🖨 Drucken</button></div>
       ${ohneNetz || offenN || !Stand.status().verbunden ? '<p class="be-warn">Dieses Handy ist gerade nicht auf dem neuesten Stand. Bitte mit Internet neu öffnen.</p>' : ''}<div id="be-inhalt"></div>`;
     zeichne(); $('start').hidden = true; $('bericht').hidden = false; scrollTo(0, 0);
     $('be-zu').onclick = () => { $('bericht').hidden = true; G.zeigeStart(); };
@@ -258,13 +303,13 @@ window.Chef = (function () {
       pro = Math.min(100, Math.max(0, parseInt(e.target.value, 10) || 0)); zeichne();
       if (aktiv.id !== 'start') Stand.chefSchreibe({ 'runde/proRolle': pro || null }).catch(() => G.toast('Säcke je Rolle nicht gespeichert'));
     };
+    $('be-md').onclick = () => { speichereMd(d.name, jahr === aktiv.id ? mitFehlenden(Stand.hole(`stand/${jahr}`) || {}) : d.stand || {}); G.toast('Datei in den Projektordner fahrer/ legen, dann „PDF erzeugen.bat“ starten', 5000); };
     $('be-csv').onclick = () => {
       // Führendes = + - @ würde Excel als Formel ausführen
       const f = v => typeof v === 'number' ? v : `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
       const z = [['Ortsteil', 'Sektion', 'Titel', 'Team', 'Straße', 'Häuser', 'erledigt', 'offen', 'Rollen'].concat(pro ? ['Säcke'] : [])];
       for (const s of d.sektionen) for (const st of s.strassen) z.push([s.ortsteil, s.id, s.titel, s.team, st.name, st.n, st.ok, st.n - st.ok, st.r].concat(pro ? [st.r * pro] : []));
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + z.map(r => r.map(f).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-      a.download = `Gelbe-Saecke-${jahr}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      speichere(`Gelbe-Saecke-${jahr}.csv`, '\ufeff' + z.map(r => r.map(f).join(';')).join('\r\n'), 'text/csv');
     };
   }
 

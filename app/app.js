@@ -1,7 +1,7 @@
 /* Gelbe Säcke austragen – Handy-App
  * Daten: daten.json (wird von tools/pdf-erzeugen.ps1 aus den Sektionsdokumenten erzeugt)
  * Fortschritt, Teams und Rollen: stand.js (gemeinsame Datenbank, siehe config.js)
- * Chef-Bereich mit Master-Passwort: chef.js
+ * Rollen im Auto: ladung.js, Vorgabe aus dem Vorjahr: vorjahr.js, Chef-Bereich mit Master-Passwort: chef.js
  */
 (function () {
   'use strict';
@@ -27,7 +27,15 @@
   const sekPfad = id => `stand/${runde().id}/${id}`;
   const sekStand = id => Stand.hole(sekPfad(id)) || {};
   const sekVon = new Map();          // Straße -> ihre Sektion, damit Haken auch aus dem Ortsteil in der richtigen Sektion landen
-  const eintrag = (st, h) => (sekStand(sekVon.get(st).id).haus || {})[hausKey(st, h)];
+  // Vorjahr (vorjahr.js): Rollen je Haus. 0 = damals nicht vorhanden, zählt nicht mit und erscheint mit ✕, bis jemand dort wieder Rollen einträgt
+  const VORJAHR = window.VORJAHR || { name: '', sektionen: {} };
+  const vorjahr = (st, h) => ((VORJAHR.sektionen[sekVon.get(st).id] || {})[st.name] || {})[h.nr];
+  const FEHLT = { r: 0, t: 0, v: '', vorjahr: true };
+  const echterEintrag = (st, h) => (sekStand(sekVon.get(st).id).haus || {})[hausKey(st, h)];
+  const eintrag = (st, h) => echterEintrag(st, h) || (vorjahr(st, h) === 0 ? FEHLT : undefined);
+  const zaehlt = (st, h) => eintrag(st, h) !== FEHLT;
+  /** So viele Rollen braucht das Haus voraussichtlich: wie im Vorjahr, sonst laut Liste */
+  const erwartet = (st, h) => Math.min(MAX_ROLLEN, vorjahr(st, h) || Math.max(1, parseInt(h.hh, 10) || 1));
   const istErledigt = (st, h) => !!eintrag(st, h);
   const formKey = (st, h) => sekVon.get(st).id + '/' + hausKey(st, h);
   /** Alle Sektionen eines Ortsteils als eine große Sektion, nur für den Chef */
@@ -36,7 +44,6 @@
     return { id: name, titel: `alle ${l.length} Sektionen`, ortsteil: name, sektionen: l, strassen: l.flatMap(s => s.strassen), ohneNr: l.flatMap(s => s.ohneNr || []) };
   }
   const farbe = s => FARBEN[DATEN.sektionen.filter(x => x.ortsteil === s.ortsteil).indexOf(s) % FARBEN.length];
-  const haushalte = h => Math.min(MAX_ROLLEN, Math.max(1, parseInt(h.hh, 10) || 1));
   const rollenText = n => n === 1 ? '1 Rolle' : `${n} Rollen`;
 
   function teams() {
@@ -62,15 +69,16 @@
   const setzeTeam = (id, team) => aendereStand(`${id}/team`, team || null);
 
   function zaehle(sek) {
-    let n = 0, ok = 0, rollen = 0, zuletzt = 0, wer = '';
+    let n = 0, ok = 0, rollen = 0, offenRollen = 0, bedarf = 0, zuletzt = 0, wer = '';
     for (const st of sek.strassen) {
       const haus = sekStand(sekVon.get(st).id).haus || {};
       for (const h of st.haeuser) {
-        n++; const e = haus[hausKey(st, h)]; if (!e) continue;
+        const e = haus[hausKey(st, h)], vj = vorjahr(st, h); if (!e && vj === 0) continue;
+        n++; if (vj !== 0) bedarf += erwartet(st, h); if (!e) { offenRollen += erwartet(st, h); continue; }
         ok++; rollen += +e.r || 0; if (e.t > zuletzt) { zuletzt = e.t; wer = e.v; }
       }
     }
-    return { n, ok, rollen, zuletzt, wer: teamName(wer) };
+    return { n, ok, rollen, bedarf, offenRollen, zuletzt, wer: teamName(wer) };
   }
   function vor(t) {
     const m = Math.round((Date.now() - t) / 60000);
@@ -87,8 +95,9 @@
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(async d => {
       DATEN = d; for (const s of d.sektionen) for (const st of s.strassen) sekVon.set(st, s);
-      Chef.start({ $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, sektionen: DATEN.sektionen });
-      Stand.start(aktualisiere, zeigeZugang, n => toast(`${n === 1 ? 'Eine Änderung wurde' : n + ' Änderungen wurden'} nicht übernommen – diese Austragung ist schon abgeschlossen`, 8000));
+      Ladung.start({ hausKey, $, esc, dialog, toast, runde, sekStand, teams, teamName, ich, aendere, neueId, zaehle, vor, rollenText, sektionen: DATEN.sektionen });
+      Chef.start({ vorjahr, VORJAHR, $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, sektionen: DATEN.sektionen });
+      Stand.start(aktualisiere, zeigeZugang, n => toast(`${n === 1 ? 'Eine Änderung wurde' : n + ' Änderungen wurden'} nicht übernommen – die Austragung ist schon abgeschlossen oder die Datenbank-Regeln sind veraltet`, 8000));
       const t = hashTeile();
       if (t.code && Stand.gemeinsam) {
         const erg = t.code === Stand.code ? 'ok' : await Stand.setzeCode(t.code);
@@ -111,7 +120,7 @@
     for (const sek of DATEN.sektionen) {
       let v = null; try { v = JSON.parse(localStorage.getItem(`gelbesaecke:${jahr}:${sek.id}`)); } catch (e) { /* nichts da */ }
       if (!v) continue;
-      for (const st of sek.strassen) for (const h of st.haeuser) { const t = (v.done || {})[st.name + '|' + h.nr]; if (t) a[`${sekPfad(sek.id)}/haus/${hausKey(st, h)}`] = { r: haushalte(h), t, v: '' }; }
+      for (const st of sek.strassen) for (const h of st.haeuser) { const t = (v.done || {})[st.name + '|' + h.nr]; if (t) a[`${sekPfad(sek.id)}/haus/${hausKey(st, h)}`] = { r: erwartet(st, h), t, v: '' }; }
       if (v.notiz) a[`${sekPfad(sek.id)}/notiz`] = v.notiz;
     }
     if (Object.keys(a).length) Stand.schreibe(a);
@@ -167,28 +176,29 @@
     const aktiv = document.activeElement;
     if (aktiv && aktiv.tagName === 'SELECT' && $('start').contains(aktiv)) return;
     const mein = ich();
-    let html = '', gn = 0, gok = 0, gr = 0;
+    let html = '', gn = 0, gok = 0, gr = 0, gb = 0;
     for (const ot of ['Aichhalden', 'Rötenberg']) {
       const liste = DATEN.sektionen.filter(s => s.ortsteil === ot); if (!liste.length) continue;
       html += `<div class="ortsteil">Ortsteil ${esc(ot)}</div>`;
       if (Stand.chef) html += `<div class="sek-karte chef"><button class="sek-auf" data-id="${esc(ot)}"><span class="badge">${esc(ot[0])}</span><span class="mitte"><span class="name">${esc(ot)} gesamt</span><br><span class="klein">Alle ${liste.length} Sektionen als eine, nur für den Chef</span></span><span class="pfeil">›</span></button></div>`;
       for (const s of liste) {
         const z = zaehle(s), tid = teamName(sekStand(s.id).team) ? sekStand(s.id).team : '', fertig = z.n && z.ok === z.n;
-        gn += z.n; gok += z.ok; gr += z.rollen;
+        gn += z.n; gok += z.ok; gr += z.rollen; gb += z.bedarf;
         html += `<div class="sek-karte${mein && mein === tid ? ' mein' : ''}${fertig ? ' fertig' : ''}">
           <button class="sek-auf" data-id="${esc(s.id)}"><span class="badge">${esc(s.id)}</span>
           <span class="mitte"><span class="name">${esc(s.titel)}</span><br>
-          <span class="klein">${fertig ? `✓ Fertig · ${rollenText(z.rollen)}` : z.ok ? `${z.ok} von ${z.n} Häusern · ${rollenText(z.rollen)}` : `${z.n} Häuser · noch nicht begonnen`}</span>
+          <span class="klein">${fertig ? `✓ Fertig · ${rollenText(z.rollen)}` : z.ok ? `${z.ok} von ${z.n} Häusern · ${z.rollen} von ca. ${rollenText(z.bedarf)}` : `${z.n} Häuser · ca. ${rollenText(z.bedarf)} nötig`}</span>
           ${z.ok ? `<span class="mini-balken"><span style="width:${z.ok / z.n * 100}%"></span></span><span class="klein">zuletzt ${vor(z.zuletzt)}${z.wer ? ' von ' + esc(z.wer) : ''}</span>` : ''}</span><span class="pfeil">›</span></button>
           <label class="team-wahl"><span>Team</span><select data-team="${esc(s.id)}" class="${tid || s.team ? '' : 'leer'}">${teamAuswahl(tid, s.team || 'noch niemand')}</select></label></div>`;
       }
     }
     $('sektionsliste').innerHTML = html;
     $('ich').innerHTML = teamAuswahl(mein, 'bitte wählen');
-    $('gesamt').innerHTML = `<div class="g-zahl"><b>${gok}</b> von ${gn} Häusern</div><div class="g-zahl"><b>${gr}</b> ${gr === 1 ? 'Rolle' : 'Rollen'}</div>
+    $('gesamt').innerHTML = `<div class="g-zahl"><b>${gok}</b> von ${gn} Häusern</div><div class="g-zahl"><b>${gr}</b> von ca. ${rollenText(gb)}</div>
       <div class="mini-balken"><span style="width:${gn ? gok / gn * 100 : 0}%"></span></div>`;
     $('runde').textContent = runde().name ? `Austragung ${runde().name}` : 'Testlauf – Austragung noch nicht gestartet';
     $('chef-knopf').hidden = !Stand.chef;
+    Ladung.zeichne();
   }
   $('sektionsliste').addEventListener('click', e => { const b = e.target.closest('.sek-auf'); if (b) location.hash = b.dataset.id; });
   $('sektionsliste').addEventListener('change', e => {
@@ -268,30 +278,30 @@
   $('zurueck').addEventListener('click', () => { location.hash = ''; });
 
   function aktualisiereSektion() {
-    const z = zaehle(SEK), team = SEK.sektionen ? '' : teamDerSektion(SEK), mein = ich();
+    const z = zaehle(SEK), team = SEK.sektionen ? '' : teamDerSektion(SEK), mein = ich(), lad = SEK.sektionen ? '' : Ladung.kurz(mein || sekStand(SEK.id).team);
     $('s-zahl').textContent = `${z.ok} / ${z.n}`;
     $('s-balken').style.width = (z.n ? z.ok / z.n * 100 : 0) + '%';
-    $('s-team').textContent = `${SEK.sektionen ? 'Chef' : team || 'Kein Team zugeteilt'} · ${rollenText(z.rollen)}`;
+    $('s-team').textContent = `${SEK.sektionen ? 'Chef' : team || 'Kein Team zugeteilt'} · ${z.rollen}/${rollenText(z.bedarf)}${lad ? ' · ' + lad : ''}`;
     const fremd = mein && team && teamName(mein) !== team;
     $('s-warnung').hidden = !fremd; if (fremd) $('s-warnung').textContent = `Achtung: Diese Sektion ist ${team} zugeteilt, nicht ${teamName(mein)}.`;
     SEK.strassen.forEach((st, si) => {
-      let ok = 0;
+      let ok = 0, n = 0;
       st.haeuser.forEach((h, hi) => {
-        const k = formKey(st, h), e = eintrag(st, h), sig = e ? 'r' + e.r : ''; if (e) ok++;
+        const k = formKey(st, h), e = eintrag(st, h), sig = e === FEHLT ? 'fehlt' : e ? 'r' + e.r : ''; if (e !== FEHLT) { n++; if (e) ok++; }
         if (gezeigt.get(k) === sig) return;
         gezeigt.set(k, sig);
         const kachel = $(`h-${si}-${hi}`);
         const weg = !!e && !+e.r;
         kachel.classList.toggle('ok', !!e); kachel.classList.toggle('weg', weg); kachel.querySelector('.kreuz').textContent = weg ? '✕' : e ? '✓' : '';
         kachel.querySelector('.ck').setAttribute('aria-pressed', !!e);
-        const r = e ? +e.r || 0 : haushalte(h);
+        const r = e ? +e.r || 0 : erwartet(st, h);
         kachel.querySelector('.hh').hidden = !!e || r === 1;
         kachel.querySelector('.anz b').textContent = r; kachel.querySelector('.anz small').textContent = r === 1 ? 'Rolle' : 'Rollen';
         kachel.querySelector('[data-minus]').disabled = r <= 0; kachel.querySelector('[data-plus]').disabled = r >= MAX_ROLLEN;
         const m = haeuserAufKarte.get(k); if (m) stil(m, e);
       });
       const zel = $(`z-${si}`);
-      if (st.haeuser.length) { zel.textContent = `${ok}/${st.haeuser.length}`; zel.classList.toggle('fertig', ok === st.haeuser.length); }
+      if (st.haeuser.length) { zel.textContent = n ? `${ok}/${n}` : 'kein Haus'; zel.classList.toggle('fertig', ok === n); }
     });
     zeigeStrassenStand();
     for (const s of SEK.sektionen || []) { const x = zaehle(s); $(`sk-${s.id}`).textContent = `${teamDerSektion(s) || 'kein Team'} · ${x.ok}/${x.n}`; }
@@ -324,7 +334,7 @@
       st.haeuser.forEach((h, hi) => {
         const id = `${si}-${hi}`, adr = esc(st.name + ' ' + h.nr);
         html += `<div class="haus" id="h-${id}">
-          <button class="ck" data-ck="${id}" aria-pressed="false" aria-label="${adr} abhaken"><span class="kreuz"></span><span class="nr">${esc(h.nr)}</span>${/prüfen/.test(h.hinweis || '') ? '<span class="pr">?</span>' : ''}<span class="hh" hidden>${rollenText(haushalte(h))}</span></button>
+          <button class="ck" data-ck="${id}" aria-pressed="false" aria-label="${adr} abhaken"><span class="kreuz"></span><span class="nr">${esc(h.nr)}</span>${/prüfen/.test(h.hinweis || '') ? '<span class="pr">?</span>' : ''}<span class="hh" hidden>${rollenText(erwartet(st, h))}</span></button>
           <div class="anz"><button data-minus="${id}" aria-label="${adr}: eine Rolle weniger">−</button><span aria-live="polite"><b></b><small></small></span><button data-plus="${id}" aria-label="${adr}: eine Rolle mehr">+</button></div>
           <button class="ort" data-info="${id}" aria-label="${adr} auf der Karte zeigen">📍</button></div>`;
       });
@@ -352,13 +362,14 @@
     if (!id) return;
     const [si, hi] = id.split('-').map(Number), st = SEK.strassen[si], h = st.haeuser[hi], da = eintrag(st, h);
     if (d.info) zeigeHausAufKarte(st, h);
-    else if (d.ck) trageEin(st, h, da ? null : haushalte(h));
+    else if (d.ck) trageEin(st, h, da && da !== FEHLT ? null : erwartet(st, h));
     else if (da) trageEin(st, h, Math.min(MAX_ROLLEN, Math.max(0, (+da.r || 0) + (d.plus ? 1 : -1))));
   });
 
   /** rollen: Anzahl eingeworfener Rollen, null = Haus wieder offen */
   function trageEin(st, h, rollen) {
     const sek = sekVon.get(st);
+    if (rollen === 0 && vorjahr(st, h) === 0) rollen = null; // war schon im Vorjahr nicht da: wieder wie vorher
     aendereStand(`${sek.id}/haus/${hausKey(st, h)}`, rollen == null ? null : { r: rollen, t: Date.now(), v: ich() || sekStand(sek.id).team || '' });
     if (navigator.vibrate) try { navigator.vibrate(rollen == null ? 10 : 30); } catch (e) { /* egal */ }
   }
@@ -499,8 +510,8 @@
   }
   function zeigeStrassenStand() {
     if (nurStr == null) return;
-    const st = SEK.strassen[nurStr], n = st.haeuser.length, ok = st.haeuser.filter(h => istErledigt(st, h)).length, fertig = n && ok === n;
-    $('sw-stand').textContent = `${!n ? 'Nummern unbekannt' : fertig ? '✓ Fertig' : `${ok} von ${n} Häusern`} · Straße ${nurStr + 1} von ${SEK.strassen.length}`;
+    const st = SEK.strassen[nurStr], da = st.haeuser.filter(h => zaehlt(st, h)), n = da.length, ok = da.filter(h => istErledigt(st, h)).length, fertig = n && ok === n;
+    $('sw-stand').textContent = `${!st.haeuser.length ? 'Nummern unbekannt' : !n ? 'Kein Haus vorhanden' : fertig ? '✓ Fertig' : `${ok} von ${n} Häusern`} · Straße ${nurStr + 1} von ${SEK.strassen.length}`;
     $('str-wahl').classList.toggle('fertig', !!fertig);
   }
   const blaettere = d => waehleStrasse((nurStr + d + SEK.strassen.length) % SEK.strassen.length);
@@ -549,15 +560,17 @@
     $('b-navi').hidden = $('b-route').hidden = $('b-fuss').hidden = !ll;
     if (ll) { $('b-route').href = routeLink(ll, false); $('b-fuss').href = routeLink(ll, true); }
   }
-  function zeigeBlatt(st, h) { blatt = { st, h, rollen: haushalte(h) }; fuelleBlatt(); $('b-rollen').hidden = false; $('blatt').hidden = false; }
+  function zeigeBlatt(st, h) { blatt = { st, h, rollen: erwartet(st, h) }; fuelleBlatt(); $('b-rollen').hidden = false; $('blatt').hidden = false; }
   function fuelleBlatt() {
-    const { st, h } = blatt, e = eintrag(st, h), hh = haushalte(h), weg = e && !+e.r;
+    const { st, h } = blatt, x = eintrag(st, h), fehlt = x === FEHLT, e = fehlt ? undefined : x, hh = erwartet(st, h), vj = vorjahr(st, h), weg = e && !+e.r;
     if (e) blatt.rollen = +e.r || 0;
     $('b-adresse').textContent = `${st.name} ${h.nr}`;
     const info = [];
     if (SEK.sektionen) info.push(esc(`${sekVon.get(st).id} · ${teamDerSektion(sekVon.get(st)) || 'kein Team'}`));
-    if (weg) info.push(`<span class="warn">✕ Gibt es nicht mehr (0 Rollen), ${vor(e.t)}${teamName(e.v) ? ' von ' + esc(teamName(e.v)) : ''}</span>`);
+    if (fehlt) info.push(`<span class="warn">✕ Bei der Austragung ${esc(VORJAHR.name)} war hier kein Haus.</span> Gibt es doch eines, unten eintragen, dann zählt es wieder mit.`);
+    else if (weg) info.push(`<span class="warn">✕ Gibt es nicht mehr (0 Rollen), ${vor(e.t)}${teamName(e.v) ? ' von ' + esc(teamName(e.v)) : ''}</span>`);
     else if (e) info.push(`<span class="gut">✓ ${rollenText(blatt.rollen)} eingeworfen, ${vor(e.t)}${teamName(e.v) ? ' von ' + esc(teamName(e.v)) : ''}</span>`);
+    else if (vj) info.push(`Im Vorjahr ${rollenText(vj)}`);
     else if (hh > 1) info.push(`Laut Liste ${hh} Haushalte`);
     if (h.hinweis) info.push(/prüfen/.test(h.hinweis) ? `<span class="warn">${esc(h.hinweis)}</span>` : esc(h.hinweis));
     if (st.bemerkung) info.push(esc(st.bemerkung));
@@ -565,18 +578,18 @@
     else if (position) { const d = meter(position, h.ll); info.push(`${d < 1000 ? Math.round(d / 5) * 5 + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km'} von dir entfernt (Luftlinie)`); }
     $('b-info').innerHTML = info.join('<br>');
     $('b-anzahl').textContent = blatt.rollen; $('b-einheit').textContent = blatt.rollen === 1 ? 'Rolle' : 'Rollen';
-    $('b-minus').disabled = blatt.rollen <= 0; $('b-plus').disabled = blatt.rollen >= MAX_ROLLEN;
+    $('b-minus').disabled = blatt.rollen <= (fehlt ? 1 : 0); $('b-plus').disabled = blatt.rollen >= MAX_ROLLEN;
     const b = $('b-erledigt'); b.classList.toggle('ok', !!e);
-    b.textContent = e ? 'Rückgängig machen' : blatt.rollen ? `${rollenText(blatt.rollen)} eingeworfen` : '✕ Gibt es nicht mehr (0 Rollen)';
+    b.textContent = e ? 'Rückgängig machen' : fehlt ? `Haus gibt es: ${rollenText(blatt.rollen)} eingeworfen` : blatt.rollen ? `${rollenText(blatt.rollen)} eingeworfen` : '✕ Gibt es nicht mehr (0 Rollen)';
     b.onclick = () => { if (e) { blatt.rollen = hh; trageEin(st, h, null); } else trageEin(st, h, blatt.rollen); };
-    $('b-weg').hidden = !!weg || (!e && !blatt.rollen); $('b-weg').onclick = () => trageEin(st, h, 0);
+    $('b-weg').hidden = !!weg || fehlt || (!e && !blatt.rollen); $('b-weg').onclick = () => trageEin(st, h, 0);
     setzeNavi(navZiel(st, h));
     $('b-osm').href = h.ll ? `https://www.openstreetmap.org/?mlat=${h.ll[0]}&mlon=${h.ll[1]}#map=19/${h.ll[0]}/${h.ll[1]}` : st.link;
   }
   function rollenAendern(d) {
     if (!blatt) return;
     blatt.rollen = Math.min(MAX_ROLLEN, Math.max(0, blatt.rollen + d));
-    if (istErledigt(blatt.st, blatt.h)) trageEin(blatt.st, blatt.h, blatt.rollen); else fuelleBlatt();
+    if (echterEintrag(blatt.st, blatt.h)) trageEin(blatt.st, blatt.h, blatt.rollen); else fuelleBlatt();
   }
   $('b-minus').addEventListener('click', () => rollenAendern(-1));
   $('b-plus').addEventListener('click', () => rollenAendern(1));
@@ -660,8 +673,9 @@
     dialog(`<h2>So funktioniert’s</h2>
       <p><b>Karte:</b> Gelb sind die Straßen und Häuser deiner Sektion. Haus antippen, Rollen einstellen, „eingeworfen“ drücken. Erledigte Häuser werden grün.</p>
       <p><b>Straße für Straße:</b> Straße auf der Karte antippen, dann ist nur noch sie zu sehen, auch in der Liste. Mit ‹ und › zur nächsten, mit „Alle“ zurück zur ganzen Sektion.</p>
-      <p><b>Rollen:</b> Wohnen mehrere Familien im Haus, mit <b>+</b> die Zahl erhöhen. Das geht auch noch nach dem Abhaken. 0 heißt: Das Haus gibt es nicht mehr. Es wird grau mit ✕ angezeigt.</p>
-      <p><b>Liste:</b> Haus antippen = abhaken (1 Rolle oder die Zahl aus der Liste). Danach daneben mit − und + die Rollen einstellen. 📍 zeigt das Haus auf der Karte.</p>
+      <p><b>Rollen:</b> Wohnen mehrere Familien im Haus, mit <b>+</b> die Zahl erhöhen. Das geht auch noch nach dem Abhaken. 0 heißt: Das Haus gibt es nicht mehr. Es wird grau mit ✕ angezeigt und zählt ab dem nächsten Jahr nicht mehr mit. Steht dort doch wieder eines: antippen und Rollen eintragen.</p>
+      <p><b>🚚 Rollen im Auto:</b> In der Übersicht eintragen, wie viele Rollen du einlädst oder an ein anderes Team abgibst. Beim Abhaken wird automatisch heruntergezählt. Alle sehen, wer noch Rollen hat und wem welche fehlen.</p>
+      <p><b>Liste:</b> Haus antippen = abhaken (mit so vielen Rollen wie im Vorjahr, sonst 1). Danach daneben mit − und + die Rollen einstellen. 📍 zeigt das Haus auf der Karte.</p>
       <p><b>Teams:</b> In der Übersicht bei jeder Sektion auswählen, wer sie austrägt. Unter „Dieses Handy“ stellst du ein, zu welchem Team du gehörst.</p>
       <p><b>◎ Standort:</b> Springt immer zu dir und folgt dir. Karte verschieben hält das Folgen an, ◎ holt dich zurück.</p>
       <p><b>Navigation:</b> Haus antippen, dann „Mit dem Auto“ oder „Zu Fuß“. Die Navi-App führt von deinem Standort zur richtigen Straße vor dem Haus.</p>
@@ -674,7 +688,7 @@
     const z = zaehle(SEK), offen = [], mehr = [], team = SEK.sektionen ? '' : teamDerSektion(SEK), notiz = notizen.filter(n => n.el.value.trim()).map(n => (SEK.sektionen ? n.sek.id + ': ' : '') + n.el.value.trim()).join('\n');
     for (const st of SEK.strassen) {
       const o = st.haeuser.filter(h => !istErledigt(st, h)).map(h => h.nr); if (o.length) offen.push(`${st.name} ${o.join(', ')}`);
-      const m = st.haeuser.filter(h => { const e = eintrag(st, h); return e && e.r !== 1; }).map(h => `${h.nr} (${eintrag(st, h).r})`); if (m.length) mehr.push(`${st.name} ${m.join(', ')}`);
+      const m = st.haeuser.filter(h => { const e = eintrag(st, h); return e && e !== FEHLT && e.r !== 1; }).map(h => `${h.nr} (${eintrag(st, h).r})`); if (m.length) mehr.push(`${st.name} ${m.join(', ')}`);
     }
     let t = `Gelbe Säcke${runde().name ? ' ' + runde().name : ''} – Sektion ${SEK.id} ${SEK.titel}${team ? `\nTeam: ${team}` : ''}\nErledigt: ${z.ok} von ${z.n} Häusern, ${rollenText(z.rollen)}`;
     if (mehr.length) t += `\n\nAndere Anzahl als 1 Rolle:\n${mehr.join('\n')}`;

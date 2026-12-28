@@ -30,6 +30,11 @@
     <label class="team-wahl"><span>Dieses Handy</span><select id="ich"></select></label>
     <button id="chef-knopf" class="knopf voll chef-knopf" hidden>🔒 Chef-Bereich</button>
   </div>
+  <details id="ladung" class="kasten ladung" open hidden>
+    <summary>🚚 Rollen im Auto</summary>
+    <div id="ladung-liste"></div>
+    <button id="ladung-neu" class="knopf voll">Einladen, abgeben, zurückbringen</button>
+  </details>
   <div id="sektionsliste"></div>
   <p class="fuss" id="stand"></p>
 </section>
@@ -117,6 +122,8 @@
 <script src="lib/leaflet.js"></script>
 <script src="config.js"></script>
 <script src="stand.js"></script>
+<script src="vorjahr.js"></script>
+<script src="ladung.js"></script>
 <script src="strecken.js"></script>
 <script src="chef.js"></script>
 <script src="app.js"></script>

@@ -225,6 +225,19 @@ a { color: inherit; }
 .b-navi { font-size: 13px; font-weight: 600; color: var(--grau); margin: 14px 0 -4px; }
 @media screen and (max-width: 480px) { .bericht table { font-size: 13px; } .bericht th, .bericht td { padding: 5px 3px; } .bericht th { font-size: 11px; } }
 
+/* Rollen im Auto (ladung.js) */
+.ladung { margin-top: 12px; }
+.ladung summary { font-weight: 700; min-height: 32px; cursor: pointer; }
+.ladung .knopf { width: 100%; margin-top: 10px; }
+.lad-zeile { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 2px; border: 0; border-bottom: 1px solid var(--linie); background: none; color: inherit; font: inherit; text-align: left; }
+.lad-zeile .lad-name { flex: 1; min-width: 0; }
+.lad-zeile.mein .lad-name { font-weight: 700; }
+.lad-zeile b { min-width: 44px; text-align: right; font-size: 18px; font-variant-numeric: tabular-nums; }
+.lad-lage { font-size: 13px; color: var(--grau); }
+.lad-lage.fehlt { color: var(--rot); font-weight: 700; }
+.lad-lage.gut { color: #0f5a30; font-weight: 600; }
+.l-breit { width: 100%; margin-top: 10px; }
+
 /* 0 Rollen: Haus gibt es nicht mehr */
 .haus.weg { background: #e4e2de; border-color: #8a8a8a; border-style: dashed; }
 .haus.weg .kreuz { background: #6b6b6b; border-color: #6b6b6b; }

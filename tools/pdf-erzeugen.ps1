@@ -7,6 +7,9 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $enc = New-Object System.Text.UTF8Encoding($false)
 
+# ------------------------------------------------------------ Vorgabe aus dem Vorjahr (fahrer\*.md -> app\vorjahr.js)
+& (Join-Path $PSScriptRoot 'vorjahr-uebernehmen.ps1')
+
 # ------------------------------------------------------------ Sektionen aus Markdown lesen
 function Read-Sektion($file, $ortsteil) {
   $lines = [IO.File]::ReadAllLines($file.FullName, [Text.Encoding]::UTF8)
@@ -64,7 +67,7 @@ function Write-Html($name, $modus, $titel) {
 <html lang="de"><head><meta charset="utf-8"><title>$titel</title>
 <link rel="stylesheet" href="../../tools/vorlage/druck.css"></head>
 <body><div id="dokument"></div>
-<script src="osm.js"></script><script src="hk.js"></script><script src="kat.js"></script><script src="daten.js"></script>
+<script src="osm.js"></script><script src="hk.js"></script><script src="kat.js"></script><script src="daten.js"></script><script src="../../app/vorjahr.js"></script>
 <script>window.MODUS=$modus;</script>
 <script src="../../tools/vorlage/karte.js"></script>
 </body></html>

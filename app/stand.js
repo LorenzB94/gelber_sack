@@ -6,8 +6,9 @@
  *   stand/<Jahr>/<Sektion>/team    Team-Id
  *   stand/<Jahr>/<Sektion>/notiz   Text
  *   stand/<Jahr>/<Sektion>/haus/<Straße|Nr>  { r: Rollen, t: Zeit, v: Team }
+ *   ladung/<Jahr>/<id>             { n: Rollen, an: Team, von: Team, t: Zeit, v: Team }  nur an = eingeladen, nur von = zurück ins Lager
  * protokoll/<Zugangscode>/<Jahr>/<id>   { t, p: Pfad unter stand/<Jahr>, a: alt, n: neu, v: Team }
- * sicherung/<Zugangscode>/liste|daten/<id>   vor jedem Eingriff des Chefs angelegt
+ * sicherung/<Zugangscode>/liste|daten|ladung/<id>   vor jedem Eingriff des Chefs angelegt
  * archiv/<Zugangscode>/<Jahr>      abgeschlossene Jahre, unveränderlich
  * nachweis                         { p, t }  Beleg des Master-Passworts, nur in derselben Änderung gültig, nie lesbar
  * Wer was darf, erzwingt die Datenbank selbst: tools/regeln-erzeugen.ps1

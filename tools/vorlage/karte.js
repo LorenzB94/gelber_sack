@@ -1,10 +1,16 @@
 /* Gelber Sack Aichhalden – Seitenaufbau und Kartenzeichnung.
  * Läuft im Browser (Edge druckt die Seite als PDF).
- * Eingaben: window.OSM (Kartendaten), window.SEKTIONEN, window.STAND, window.MODUS
+ * Eingaben: window.OSM (Kartendaten), window.SEKTIONEN, window.STAND, window.MODUS, window.VORJAHR (Rollen je Haus, 0 = nicht vorhanden)
  */
 (function () {
   'use strict';
   const SEK = window.SEKTIONEN, MODUS = window.MODUS || { typ: 'gesamt' };
+  const VORJAHR = window.VORJAHR || { name: '', sektionen: {} };
+  for (const s of SEK) for (const st of s.strassen) for (const h of st.haeuser) {
+    const r = ((VORJAHR.sektionen[s.id] || {})[st.name] || {})[h.nr];
+    h.weg = r === 0; h.rollen = h.weg ? 0 : r || Math.max(1, parseInt(h.hh, 10) || 1);
+  }
+  const da = st => st.haeuser.filter(h => !h.weg).length; // Häuser, die es im Vorjahr noch gab
   const NS = 'http://www.w3.org/2000/svg';
 
   // ---------------------------------------------------------------- Projektion
@@ -205,7 +211,7 @@
           a = frei.splice(j, 1)[0];
         }
         if (!a) continue;
-        st.addr.push({ nr: h.nr, pt: a.bld ? polyCentroid(a.bld.pts) : a.pt, bld: a.bld, pruefen: /prüfen/.test(h.hinweis || '') });
+        st.addr.push({ nr: h.nr, weg: h.weg, pt: a.bld ? polyCentroid(a.bld.pts) : a.pt, bld: a.bld, pruefen: /prüfen/.test(h.hinweis || '') });
         h.link = osmPunkt(st.addr[st.addr.length - 1].pt); h.pt = st.addr[st.addr.length - 1].pt;
         if (a.bld) s.bldSet.add(a.bld);
       }
@@ -238,7 +244,8 @@
     s.bb = bb;
     s.roads = []; s.strassen.forEach(st => s.roads.push(...st.hl));
     s.roadsHaus = []; s.strassen.forEach(st => { if (!st.ohneHaeuser) s.roadsHaus.push(...st.hl); });
-    s.anzahlHaeuser = s.strassen.reduce((n, st) => n + st.haeuser.length, 0);
+    s.anzahlHaeuser = s.strassen.reduce((n, st) => n + da(st), 0);
+    s.rollen = s.strassen.reduce((n, st) => n + st.haeuser.reduce((m, h) => m + h.rollen, 0), 0);
   }
   // Wohnhäuser laut Kataster ohne eigene Hausnummer (Hinterhaus, Einliegerwohnung …):
   // der nächsten Hausnummer in max. 40 m zuordnen, auf der Karte rosa umranden und in der Liste erwähnen
@@ -389,10 +396,14 @@
       let dH = '';
       sk.bldSet.forEach(b => { dH += b.rings.map(r => dLine(r) + 'Z').join(''); });
       el('path', { d: dH, fill: col.haus, stroke: col.hausRand, 'stroke-width': u(0.15) }, root);
+      // Häuser, die es laut Vorjahr nicht gibt, wieder grau (außer das Gebäude trägt noch eine andere Nummer)
+      const bewohnt = new Set(sk.addr.filter(a => !a.weg && a.bld).map(a => a.bld));
+      let dW = ''; for (const a of sk.addr) if (a.weg && a.bld && !bewohnt.has(a.bld)) dW += a.bld.rings.map(r => dLine(r) + 'Z').join('');
+      if (dW) el('path', { d: dW, fill: '#d9d5ce', stroke: '#6b6b6b', 'stroke-width': u(0.2), 'stroke-dasharray': `${u(0.6)} ${u(0.4)}` }, root);
       if (!opt.uebersicht) { let dO = ''; sk.wohnOhneNr.forEach(b => { dO += b.rings.map(r => dLine(r) + 'Z').join(''); });
         if (dO) el('path', { d: dO, fill: '#fff3c4', stroke: '#d6336c', 'stroke-width': u(0.35), 'stroke-dasharray': `${u(0.8)} ${u(0.4)}` }, root); }
-      if (opt.uebersicht) for (const a of sk.addr) el('circle', { cx: a.pt[0], cy: a.pt[1], r: u(0.75), fill: col.strasse, stroke: '#ffffff', 'stroke-width': u(0.2) }, root);
-      else for (const a of sk.addr) if (!a.bld) el('circle', { cx: a.pt[0], cy: a.pt[1], r: u(0.9), fill: col.haus, stroke: col.hausRand, 'stroke-width': u(0.15) }, root);
+      if (opt.uebersicht) for (const a of sk.addr) { if (!a.weg) el('circle', { cx: a.pt[0], cy: a.pt[1], r: u(0.75), fill: col.strasse, stroke: '#ffffff', 'stroke-width': u(0.2) }, root); }
+      else for (const a of sk.addr) if (!a.bld && !a.weg) el('circle', { cx: a.pt[0], cy: a.pt[1], r: u(0.9), fill: col.haus, stroke: col.hausRand, 'stroke-width': u(0.15) }, root);
       for (const p of sk.places) el('circle', { cx: p.pt[0], cy: p.pt[1], r: u(1.6), fill: col.strasse, stroke: '#2b2b2b', 'stroke-width': u(0.35) }, root);
     }
 
@@ -466,7 +477,7 @@
       for (const sk of opt.sektionen) for (const a of sk.addr) if (inView(a.pt)) {
         const gA = el('a', { href: osmPunkt(a.pt), target: '_blank' }, gL); // Klick auf die Nummer öffnet das Haus in OSM
         if (a.bld) el('path', { d: a.bld.rings.map(r => dLine(r) + 'Z').join(''), fill: '#ffffff', 'fill-opacity': 0.001 }, gA); // ganze Hausfläche klickbar
-        if (!halo(gA, a.nr, [a.pt[0], a.pt[1] + fsN * 0.35], fsN, '#3a2f00', 600, 'normal', u(0.45), false)) dropped.push(a);
+        if (!halo(gA, a.weg ? '✕ ' + a.nr : a.nr, [a.pt[0], a.pt[1] + fsN * 0.35], fsN, a.weg ? '#6b6b6b' : '#3a2f00', 600, 'normal', u(0.45), false)) dropped.push(a);
       }
       // 3. Straßennamen der Umgebung (klein, grau, nur wo Platz ist)
       const byName = new Map();
@@ -676,22 +687,22 @@
 
   function deckblatt() {
     const p = h('section', 'seite deckblatt', null, doc);
-    const total = SEK.reduce((n, s) => n + s.anzahlHaeuser, 0), str = SEK.reduce((n, s) => n + s.strassen.length, 0);
+    const total = SEK.reduce((n, s) => n + s.anzahlHaeuser, 0), str = SEK.reduce((n, s) => n + s.strassen.length, 0), rollen = SEK.reduce((n, s) => n + s.rollen, 0);
     h('div', 'deck-band', `<div class="deck-sack"></div><div><div class="deck-titel">Gelbe Säcke austragen</div>
       <div class="deck-sub">Gemeinde Aichhalden · Ortsteile Aichhalden und Rötenberg</div>
       <div class="deck-stand">Stand ${esc(window.STAND)} · Hausnummern: amtliche Hauskoordinaten (LGL-BW), OpenStreetMap und alte Vereinslisten</div></div>`, p);
-    h('div', 'deck-zahlen', `<div><b>${SEK.length}</b><span>Sektionen</span></div><div><b>${str}</b><span>Straßen</span></div><div><b>${total}</b><span>Häuser</span></div>`, p);
+    h('div', 'deck-zahlen', `<div><b>${SEK.length}</b><span>Sektionen</span></div><div><b>${str}</b><span>Straßen</span></div><div><b>${total}</b><span>Häuser</span></div><div><b>${rollen}</b><span>Rollen (ca.)</span></div>`, p);
     h('h2', '', 'So funktioniert’s', p);
     h('ol', 'anleitung', `<li><b>Sektion übernehmen.</b> Jede Sektion ist ein Gebiet mit benachbarten Straßen. Tragt euch in der Tabelle unten ein.</li>
       <li><b>Karte ansehen.</b> Die Straßen der Sektion sind <span class="mark">gelb</span>, die Häuser gelb gefüllt und mit Hausnummer beschriftet. Alles Graue gehört nicht dazu.</li>
-      <li><b>Haus für Haus abhaken.</b> Pro Haushalt eine Rolle Gelbe Säcke einwerfen und das Kästchen der Hausnummer ankreuzen. Steht „3 Hh.“ dabei, sind es 3 Haushalte.</li>
+      <li><b>Haus für Haus abhaken.</b> Pro Haushalt eine Rolle Gelbe Säcke einwerfen und das Kästchen der Hausnummer ankreuzen. Steht „3 Hh.“ dabei, sind es 3 Haushalte. Mit ✕ markierte Häuser gab es${VORJAHR.name ? ` am ${VORJAHR.name}` : ' zuletzt'} nicht.</li>
       <li><b>Fehlende Häuser eintragen.</b> Häuser, die nicht in der Liste stehen, in die leeren Felder der Straße schreiben.</li>
       <li><b>Liste zurückgeben.</b> Die ausgefüllte Liste am Ende zurückgeben, damit die Liste für das nächste Jahr aktualisiert werden kann.</li>`, p);
     h('h2', '', 'Alle Sektionen', p);
     let rows = '';
     for (const sk of SEK) rows += `<tr><td><span class="badge">${sk.id}</span></td><td><b>${esc(sk.titel)}</b><div class="klein">${sk.strassen.map(s => esc(s.name)).join(', ')}</div></td>
-      <td>${esc(ot(sk))}</td><td class="r">${sk.strassen.length}</td><td class="r"><b>${sk.anzahlHaeuser}</b></td><td class="team">${sk.team ? esc(sk.team) : ''}</td></tr>`;
-    h('table', 'sektionen', `<thead><tr><th>Sektion</th><th>Gebiet / Straßen</th><th>Ortsteil</th><th class="r">Straßen</th><th class="r">Häuser</th><th>Verantwortlich / Team</th></tr></thead><tbody>${rows}</tbody>`, p);
+      <td>${esc(ot(sk))}</td><td class="r">${sk.strassen.length}</td><td class="r"><b>${sk.anzahlHaeuser}</b></td><td class="r"><b>${sk.rollen}</b></td><td class="team">${sk.team ? esc(sk.team) : ''}</td></tr>`;
+    h('table', 'sektionen', `<thead><tr><th>Sektion</th><th>Gebiet / Straßen</th><th>Ortsteil</th><th class="r">Straßen</th><th class="r">Häuser</th><th class="r">Rollen</th><th>Verantwortlich / Team</th></tr></thead><tbody>${rows}</tbody>`, p);
   }
 
   // Übersichtskarte eines Ortsteils; kern = Ausschnitt auf den dichten Ortskern
@@ -705,7 +716,7 @@
     const box = h('div', 'kartenrahmen', null, p);
     const k = karte({ view: kern || view(bb), wmm: 186, hmm: 205, sektionen: list, farben, uebersicht: true }, box);
     let leg = '';
-    for (const sk of list) leg += `<div class="leg-sek"><span class="badge" style="background:${farben[sk.id].strasse};color:#fff">${sk.id}</span> ${esc(sk.titel)} <span class="klein">· ${sk.anzahlHaeuser} Häuser</span></div>`;
+    for (const sk of list) leg += `<div class="leg-sek"><span class="badge" style="background:${farben[sk.id].strasse};color:#fff">${sk.id}</span> ${esc(sk.titel)} <span class="klein">· ${sk.anzahlHaeuser} Häuser, ${sk.rollen} Rollen</span></div>`;
     h('div', 'legende-sektionen', leg, p);
     return k;
   }
@@ -754,7 +765,7 @@
     // Kartenseite
     const p = h('section', 'seite kartenseite', null, doc);
     h('header', 'kopf', `<div class="kopf-links"><span class="badge gross">${sk.id}</span><div><div class="titel">${esc(sk.titel)}</div>
-      <div class="sub">Ortsteil ${esc(ot(sk))} · ${sk.strassen.length} Straßen · ${sk.anzahlHaeuser} Häuser</div></div></div>
+      <div class="sub">Ortsteil ${esc(ot(sk))} · ${sk.strassen.length} Straßen · ${sk.anzahlHaeuser} Häuser · ca. ${sk.rollen} Rollen</div></div></div>
       <div class="teambox"><div class="team-label">Verantwortlich / Team</div>${teamFeld(sk)}</div>`, p);
     const legH = Math.max(41, Math.ceil(sk.strassen.length / 2) * 5.2 + 4);
     const kartenH = Math.min(226, 271 - 25 - 3 - legH - 2);
@@ -763,7 +774,7 @@
     if (sk.bb) k = karte({ view: view(sk.bb), wmm: 186, hmm: kartenH, sektionen: [sk], farben: { [sk.id]: GELB } }, box);
     else h('div', 'keine-karte', 'Für diese Sektion liegen keine Kartendaten vor.', box);
     let li = '';
-    for (const st of sk.strassen) li += `<div class="leg-str"><span class="nr">${st.idx}</span><a class="name" href="${esc(st.link)}">${esc(st.name)}</a><span class="anz">${st.haeuser.length || '?'}</span></div>`;
+    for (const st of sk.strassen) li += `<div class="leg-str"><span class="nr">${st.idx}</span><a class="name" href="${esc(st.link)}">${esc(st.name)}</a><span class="anz">${st.haeuser.length ? da(st) : '?'}</span></div>`;
     h('div', 'legende', `<div class="leg-symbole">
         <div><svg width="12mm" height="4mm"><line x1="1mm" y1="2mm" x2="11mm" y2="2mm" stroke="#2b2b2b" stroke-width="2.6mm" stroke-linecap="round"/><line x1="1mm" y1="2mm" x2="11mm" y2="2mm" stroke="#ffcc00" stroke-width="1.8mm" stroke-linecap="round"/></svg> Straße der Sektion</div>
         <div><svg width="12mm" height="4mm"><rect x="3mm" y="0.4mm" width="6mm" height="3.2mm" fill="#ffe066" stroke="#a07c00" stroke-width="0.3mm"/></svg> Haus zum Beliefern</div>
@@ -786,16 +797,16 @@
     const l = h('section', 'liste', null, doc);
     h('header', 'listenkopf', `<span class="badge">${sk.id}</span><div class="titel">${esc(sk.titel)} – Hausnummern zum Abhaken</div>
       <div class="teambox klein-team"><span class="team-label">Team</span>${teamFeld(sk)}</div>`, l);
-    h('div', 'hinweis', '☐ ankreuzen, wenn eingeworfen · <b>Hh.</b> = Anzahl Haushalte (Rollen) · <span class="pr">?</span> = Hausnummer unsicher, bitte vor Ort prüfen · leere Felder: fehlende Häuser eintragen · am Bildschirm: Straße oder Hausnummer anklicken öffnet OpenStreetMap', l);
+    h('div', 'hinweis', '☐ ankreuzen, wenn eingeworfen · <b>Hh.</b> = Anzahl Haushalte (Rollen) · ✕ = im Vorjahr kein Haus, sonst wieder eintragen · <span class="pr">?</span> = Hausnummer unsicher, bitte vor Ort prüfen · leere Felder: fehlende Häuser eintragen · am Bildschirm: Straße oder Hausnummer anklicken öffnet OpenStreetMap', l);
     for (const st of sk.strassen) {
       const b = h('div', 'strasse' + (st.haeuser.length > 40 ? ' lang' : ''), null, l);
-      h('div', 'str-kopf', `<span class="nr">${st.idx}</span><a class="name" href="${esc(st.link)}">${esc(st.name)}</a><span class="anz">${st.haeuser.length ? st.haeuser.length + ' Häuser' : 'Hausnummern unbekannt – bitte eintragen'}</span>`, b);
+      h('div', 'str-kopf', `<span class="nr">${st.idx}</span><a class="name" href="${esc(st.link)}">${esc(st.name)}</a><span class="anz">${st.haeuser.length ? da(st) + ' Häuser' : 'Hausnummern unbekannt – bitte eintragen'}</span>`, b);
       if (st.bemerkung) h('div', 'str-bem', esc(st.bemerkung), b);
       if (st.wohnOhneNr && st.wohnOhneNr.length) h('div', 'str-bem ohne-nr', `Wohngebäude ohne eigene Hausnummer bei Nr. ${st.wohnOhneNr.map(esc).join(', ')} (Karte: rosa umrandet) – prüfen, ob dort ein eigener Haushalt wohnt.`, b);
       let tiles = '';
       for (const hs of st.haeuser) {
-        const hh = parseInt(hs.hh, 10);
-        tiles += `<a class="haus${/prüfen/.test(hs.hinweis || '') ? ' pruefen' : ''}" href="${esc(hs.link || st.link)}"><span class="box"></span><span class="hnr">${esc(hs.nr)}</span>${/prüfen/.test(hs.hinweis || '') ? '<span class="pr" title="vor Ort prüfen">?</span>' : ''}${hh > 1 ? `<span class="hh">${hh} Hh.</span>` : ''}</a>`;
+        const hh = hs.rollen;
+        tiles += `<a class="haus${/prüfen/.test(hs.hinweis || '') ? ' pruefen' : ''}${hs.weg ? ' weg' : ''}" href="${esc(hs.link || st.link)}"><span class="box">${hs.weg ? '✕' : ''}</span><span class="hnr">${esc(hs.nr)}</span>${/prüfen/.test(hs.hinweis || '') ? '<span class="pr" title="vor Ort prüfen">?</span>' : ''}${hh > 1 ? `<span class="hh">${hh} Hh.</span>` : ''}</a>`;
       }
       const leer = st.haeuser.length ? 3 : 8;
       for (let i = 0; i < leer; i++) tiles += '<div class="haus leer"><span class="box"></span><span class="linie"></span></div>';
