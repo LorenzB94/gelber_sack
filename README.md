@@ -46,7 +46,8 @@ Die App liegt in `app/` und läuft unter <https://lorenzb94.github.io/gelber_sac
 - **Übersicht:** alle Sektionen mit Team, erledigten Häusern, Rollen und letzter Aktivität. Das Team wird direkt bei der Sektion ausgewählt.
 - **Dieses Handy:** Hier stellt jeder sein Team ein. Dann steht an jedem Haken, wer ihn gesetzt hat, und die App warnt in Sektionen eines anderen Teams.
 - **Karte:** Haus antippen, mit − und + die Anzahl Rollen einstellen, „eingeworfen“ drücken. ◎ springt zum eigenen Standort und folgt ihm, ⤢ zeigt die ganze Sektion. „Mit dem Auto“ und „Zu Fuß“ starten die Navigation.
-- **Liste:** Kästchen antippen hakt mit 1 Rolle ab (oder mit der Zahl *Haushalte* aus der Liste). Hausnummer antippen öffnet das Haus auf der Karte, dort lässt sich die Anzahl ändern.
+- **Straße für Straße:** Straße auf der Karte (oder ihren Namen in der Liste) antippen, dann zeigen Karte und Liste nur noch diese Straße. ‹ und › blättern, „Alle“ zeigt wieder die ganze Sektion.
+- **Liste:** Haus antippen hakt mit 1 Rolle ab (oder mit der Zahl *Haushalte* aus der Liste). Danach erscheinen daneben − und + für die Anzahl Rollen. 📍 öffnet das Haus auf der Karte.
 - **Menü ⋯ in der Übersicht:** Teams anlegen, Link verschicken, Anleitung, Chef-Bereich.
 - **Anleitung mit Bildern:** `app/anleitung.html`, zum Drucken `docs/Anleitung.pdf`.
 - **Ohne Netz** läuft die App weiter und sendet die Haken später. Bereits angesehene Kartenausschnitte bleiben gespeichert.

@@ -12,6 +12,9 @@
   let DATEN = null, SEK = null, karte = null, schicht = null;
   const haeuserAufKarte = new Map(); // key -> { form, h, st }
   const gezeigt = new Map();         // key -> zuletzt dargestellter Eintrag, damit nur Geändertes neu gezeichnet wird
+  let gruppen = [];                  // je Straße der Sektion eine Kartenebene
+  let kartenStr = null;              // Straße, auf die der Kartenausschnitt zuletzt eingestellt wurde
+  let nurStr = null;                 // Index der Straße, die allein gezeigt wird, null = ganze Sektion
   let blatt = null;                  // { st, h, rollen } des offenen Haus-Fensters
 
   // ------------------------------------------------------------ Stand (Runde, Teams, Häuser)
@@ -242,11 +245,11 @@
 
   // ------------------------------------------------------------ Sektion
   function oeffneSektion(sek) {
-    SEK = sek; schliesseBlatt(); gezeigt.clear();
+    SEK = sek; nurStr = kartenStr = null; schliesseBlatt(); gezeigt.clear();
     $('start').hidden = true; $('sektion').hidden = false;
     document.title = `${sek.id} ${sek.titel} – Gelbe Säcke`;
     $('s-titel').textContent = `${sek.id} · ${sek.titel}`;
-    baueListe(); baueKarte(); zeigeTab('karte'); zeigeVerbindung(); aktualisiereSektion();
+    baueListe(); baueKarte(); zeigeStrassenwahl(); zeigeTab('karte'); zeigeVerbindung(); aktualisiereSektion();
   }
   $('zurueck').addEventListener('click', () => { location.hash = ''; });
 
@@ -264,14 +267,18 @@
         if (gezeigt.get(k) === sig) return;
         gezeigt.set(k, sig);
         const kachel = $(`h-${si}-${hi}`);
-        kachel.classList.toggle('ok', !!e); kachel.querySelector('.ck span').textContent = e ? '✓' : '';
-        const r = e ? e.r : haushalte(h), rl = kachel.querySelector('.hh');
-        rl.hidden = r === 1; rl.textContent = rollenText(r);
+        kachel.classList.toggle('ok', !!e); kachel.querySelector('.kreuz').textContent = e ? '✓' : '';
+        kachel.querySelector('.ck').setAttribute('aria-pressed', !!e);
+        const r = e ? +e.r || 0 : haushalte(h);
+        kachel.querySelector('.hh').hidden = !!e || r === 1;
+        kachel.querySelector('.anz b').textContent = r; kachel.querySelector('.anz small').textContent = r === 1 ? 'Rolle' : 'Rollen';
+        kachel.querySelector('[data-minus]').disabled = r <= 0; kachel.querySelector('[data-plus]').disabled = r >= MAX_ROLLEN;
         const m = haeuserAufKarte.get(k); if (m) stil(m, e);
       });
       const zel = $(`z-${si}`);
       if (st.haeuser.length) { zel.textContent = `${ok}/${st.haeuser.length}`; zel.classList.toggle('fertig', ok === st.haeuser.length); }
     });
+    zeigeStrassenStand();
     const no = $('notiz'); if (document.activeElement !== no && !notizTimer) no.value = s.notiz || '';
     if (blatt) fuelleBlatt();
   }
@@ -281,7 +288,7 @@
     $('karte-box').hidden = t !== 'karte'; $('liste').hidden = t !== 'liste';
     if (t === 'karte' && karte) setTimeout(() => karte.invalidateSize(), 0);
   }
-  $('tab-karte').addEventListener('click', () => zeigeTab('karte'));
+  $('tab-karte').addEventListener('click', () => { if (!$('karte-box').hidden) return; zeigeTab('karte'); if (nurStr !== kartenStr) passeKarteAn(); });
   $('tab-liste').addEventListener('click', () => { schliesseBlatt(); zeigeTab('liste'); });
 
   // ------------------------------------------------------------ Liste
@@ -289,17 +296,19 @@
   function baueListe() {
     let html = '';
     SEK.strassen.forEach((st, si) => {
-      html += `<div class="strasse" data-si="${si}">
-        <div class="str-kopf"><button class="n" data-karte="${si}">${esc(st.name)}</button>
+      html += `<div class="strasse" id="str-${si}">
+        <div class="str-kopf"><button class="n" data-karte="${si}">${esc(st.name)} <span class="pin" aria-hidden="true">📍</span></button>
           <span class="z" id="z-${si}">${st.haeuser.length ? '' : 'Nummern unbekannt'}</span>
           <a href="${esc(st.link)}" target="_blank" rel="noopener">OSM ↗</a></div>`;
       if (st.bemerkung) html += `<div class="str-bem">${esc(st.bemerkung)}</div>`;
       if (st.ohneNr && st.ohneNr.length) html += `<div class="str-bem warn">Wohngebäude ohne eigene Hausnummer bei Nr. ${esc(st.ohneNr.join(', '))} (Karte: rosa umrandet) – prüfen, ob dort jemand wohnt.</div>`;
       html += '<div class="haeuser">';
       st.haeuser.forEach((h, hi) => {
-        html += `<div class="haus" id="h-${si}-${hi}">
-          <button class="ck" data-ck="${si}-${hi}" aria-label="${esc(st.name + ' ' + h.nr)} abhaken"><span></span></button>
-          <button class="nr" data-info="${si}-${hi}">${esc(h.nr)}<span class="hh" hidden></span>${/prüfen/.test(h.hinweis || '') ? '<span class="pr">?</span>' : ''}</button></div>`;
+        const id = `${si}-${hi}`, adr = esc(st.name + ' ' + h.nr);
+        html += `<div class="haus" id="h-${id}">
+          <button class="ck" data-ck="${id}" aria-pressed="false" aria-label="${adr} abhaken"><span class="kreuz"></span><span class="nr">${esc(h.nr)}</span>${/prüfen/.test(h.hinweis || '') ? '<span class="pr">?</span>' : ''}<span class="hh" hidden>${rollenText(haushalte(h))}</span></button>
+          <div class="anz"><button data-minus="${id}" aria-label="${adr}: eine Rolle weniger">−</button><span aria-live="polite"><b></b><small></small></span><button data-plus="${id}" aria-label="${adr}: eine Rolle mehr">+</button></div>
+          <button class="ort" data-info="${id}" aria-label="${adr} auf der Karte zeigen">📍</button></div>`;
       });
       html += '</div></div>';
     });
@@ -315,10 +324,14 @@
     $('teilen1').addEventListener('click', teilen);
   }
   $('liste').addEventListener('click', e => {
-    const ck = e.target.closest('[data-ck]'), info = e.target.closest('[data-info]'), ka = e.target.closest('[data-karte]');
-    if (ck) { const [si, hi] = ck.dataset.ck.split('-').map(Number), st = SEK.strassen[si], h = st.haeuser[hi]; trageEin(st, h, istErledigt(hausKey(st, h)) ? null : haushalte(h)); }
-    else if (info) { const [si, hi] = info.dataset.info.split('-').map(Number); zeigeHausAufKarte(SEK.strassen[si], SEK.strassen[si].haeuser[hi]); }
-    else if (ka) { zeigeStrasseAufKarte(SEK.strassen[+ka.dataset.karte]); }
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset, id = d.ck || d.minus || d.plus || d.info;
+    if (d.karte) { zeigeTab('karte'); waehleStrasse(+d.karte); }
+    if (!id) return;
+    const [si, hi] = id.split('-').map(Number), st = SEK.strassen[si], h = st.haeuser[hi], da = eintrag(hausKey(st, h));
+    if (d.info) zeigeHausAufKarte(st, h);
+    else if (d.ck) trageEin(st, h, da ? null : haushalte(h));
+    else if (da) trageEin(st, h, Math.min(MAX_ROLLEN, Math.max(0, (+da.r || 0) + (d.plus ? 1 : -1))));
   });
 
   /** rollen: Anzahl eingeworfener Rollen, null = Haus wieder offen */
@@ -334,35 +347,39 @@
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 20, maxNativeZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> · Häuser © LGL-BW'
       }).addTo(karte);
+      karte.createPane('strassen').style.zIndex = 390; // unter den Häusern, damit ein Haus immer vor der Straße antippbar ist
       karte.on('zoomend', zoomKlassen);
       karte.on('click', schliesseBlatt);
       karte.on('dragstart', () => folge(false));
     }
     if (schicht) schicht.remove();
     schicht = L.layerGroup().addTo(karte); haeuserAufKarte.clear();
-    // Wohnhäuser ohne eigene Nummer (rosa)
-    for (const p of SEK.ohneNr || []) L.polygon(p, { color: '#d6336c', weight: 2, dashArray: '5 4', fillColor: '#fff3c4', fillOpacity: 0.6, interactive: false }).addTo(schicht);
+    gruppen = SEK.strassen.map(() => L.layerGroup().addTo(schicht));
+    // Wohnhäuser ohne eigene Nummer (rosa), jeweils bei der Straße des nächsten Hauses
+    for (const p of SEK.ohneNr || []) L.polygon(p, { color: '#d6336c', weight: 2, dashArray: '5 4', fillColor: '#fff3c4', fillOpacity: 0.6, interactive: false }).addTo(gruppen[naechsteStrasse(p[0])] || schicht);
     // Straßen der Sektion
-    for (const st of SEK.strassen) {
+    SEK.strassen.forEach((st, si) => {
+      const ebene = gruppen[si], tipp = ev => { L.DomEvent.stopPropagation(ev); if (nurStr === si) schliesseBlatt(); else waehleStrasse(si); };
       for (const l of st.linien) {
-        L.polyline(l, { color: '#1d1d1d', weight: 9, opacity: 0.85, lineCap: 'round', interactive: false }).addTo(schicht);
-        L.polyline(l, { color: GELB, weight: 6, lineCap: 'round', interactive: false }).addTo(schicht);
+        L.polyline(l, { pane: 'strassen', color: '#1d1d1d', weight: 9, opacity: 0.85, lineCap: 'round', interactive: false }).addTo(ebene);
+        L.polyline(l, { pane: 'strassen', color: GELB, weight: 6, lineCap: 'round', interactive: false }).addTo(ebene);
+        L.polyline(l, { pane: 'strassen', weight: 30, opacity: 0, lineCap: 'round' }).on('click', tipp).addTo(ebene); // breite, unsichtbare Tippfläche
       }
       const lang = st.linien.slice().sort((a, b) => b.length - a.length)[0];
       const mitte = lang ? lang[Math.floor(lang.length / 2)] : st.ort || (st.haeuser.find(h => h.ll) || {}).ll;
-      if (mitte) L.tooltip({ permanent: true, direction: 'center', className: 'str-label', interactive: false }).setLatLng(mitte).setContent(esc(st.name)).addTo(schicht);
-      if (st.ort) L.circleMarker(st.ort, { radius: 9, color: '#1d1d1d', weight: 2, fillColor: GELB, fillOpacity: 1 }).addTo(schicht)
+      if (mitte) L.tooltip({ permanent: true, direction: 'center', className: 'str-label', interactive: true }).setLatLng(mitte).setContent(esc(st.name)).on('click', tipp).addTo(ebene);
+      if (st.ort) L.circleMarker(st.ort, { radius: 9, color: '#1d1d1d', weight: 2, fillColor: GELB, fillOpacity: 1 }).addTo(ebene)
         .on('click', ev => { L.DomEvent.stopPropagation(ev); zeigeOrtBlatt(st); });
-    }
+    });
     // Häuser
-    for (const st of SEK.strassen) for (const h of st.haeuser) {
+    SEK.strassen.forEach((st, si) => { for (const h of st.haeuser) {
       if (!h.ll) continue;
       const form = h.geb ? L.polygon(h.geb, { weight: 1.5 }) : L.circleMarker(h.ll, { radius: 8, weight: 2 });
       form.bindTooltip(esc(h.nr), { permanent: true, direction: 'center', className: 'hnr-label', interactive: false });
       form.on('click', ev => { L.DomEvent.stopPropagation(ev); zeigeBlatt(st, h); });
-      form.addTo(schicht);
+      form.addTo(gruppen[si]);
       const m = { form, h, st }; haeuserAufKarte.set(hausKey(st, h), m); stil(m, null);
-    }
+    } });
     ganzeSektion(); zoomKlassen();
   }
   function stil(m, e) {
@@ -376,24 +393,60 @@
   }
   function ganzeSektion() {
     folge(false);
-    const pts = [];
-    for (const st of SEK.strassen) { st.haeuser.forEach(h => h.ll && pts.push(h.ll)); st.linien.forEach(l => pts.push(...l)); if (st.ort) pts.push(st.ort); }
-    if (pts.length) karte.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 18 });
-    else if (SEK.bb) karte.fitBounds(SEK.bb);
+    const pts = SEK.strassen.flatMap(punkte);
+    if (pts.length) karte.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 18, animate: false });
+    else if (SEK.bb) karte.fitBounds(SEK.bb, { animate: false });
   }
-  $('k-ganz').addEventListener('click', () => { schliesseBlatt(); ganzeSektion(); });
+  $('k-ganz').addEventListener('click', () => { waehleStrasse(null); });
 
-  function zeigeStrasseAufKarte(st) {
-    zeigeTab('karte'); folge(false);
-    const pts = []; st.haeuser.forEach(h => h.ll && pts.push(h.ll)); st.linien.forEach(l => pts.push(...l)); if (st.ort) pts.push(st.ort);
-    setTimeout(() => { if (pts.length) karte.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 19 }); else toast('Für diese Straße gibt es keine Kartendaten'); }, 50);
+  // ------------------------------------------------------------ Straße für Straße
+  const punkte = st => [...st.haeuser.filter(h => h.ll).map(h => h.ll), ...st.linien.flat(), ...(st.ort ? [st.ort] : [])];
+  function naechsteStrasse(ll) {
+    let best = -1, d = Infinity;
+    SEK.strassen.forEach((st, si) => { for (const h of st.haeuser) if (h.ll) { const e = meter(ll, h.ll); if (e < d) { d = e; best = si; } } });
+    return best;
   }
+  /** Nur diese Straße zeigen (Karte und Liste), null = wieder die ganze Sektion */
+  function waehleStrasse(si) {
+    nurStr = si; schliesseBlatt(); folge(false);
+    gruppen.forEach((g, i) => { if (si == null || i === si) schicht.addLayer(g); else schicht.removeLayer(g); });
+    zeigeStrassenwahl(); $('liste').scrollTop = 0;
+    if (!$('karte-box').hidden) passeKarteAn();
+  }
+  function passeKarteAn() {
+    setTimeout(() => { // erst wenn die Leiste ihren Platz hat
+      if (!SEK) return;
+      karte.invalidateSize({ pan: false }); kartenStr = nurStr;
+      if (nurStr == null) { ganzeSektion(); return; }
+      folge(false); const pts = punkte(SEK.strassen[nurStr]); // ohne Animation, sonst verwirft Leaflet schnelles Weiterblättern
+      if (pts.length) karte.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 19, animate: false }); else toast('Für diese Straße gibt es keine Kartendaten');
+    }, 0);
+  }
+  function zeigeStrassenwahl() {
+    const eine = nurStr != null;
+    $('str-wahl').hidden = !eine; $('karte-box').classList.toggle('eine', eine);
+    SEK.strassen.forEach((st, i) => { $(`str-${i}`).hidden = eine && i !== nurStr; });
+    if (eine) $('sw-name').textContent = SEK.strassen[nurStr].name;
+    zeigeStrassenStand();
+  }
+  function zeigeStrassenStand() {
+    if (nurStr == null) return;
+    const st = SEK.strassen[nurStr], n = st.haeuser.length, ok = st.haeuser.filter(h => istErledigt(hausKey(st, h))).length, fertig = n && ok === n;
+    $('sw-stand').textContent = `${!n ? 'Nummern unbekannt' : fertig ? '✓ Fertig' : `${ok} von ${n} Häusern`} · Straße ${nurStr + 1} von ${SEK.strassen.length}`;
+    $('str-wahl').classList.toggle('fertig', !!fertig);
+  }
+  const blaettere = d => waehleStrasse((nurStr + d + SEK.strassen.length) % SEK.strassen.length);
+  $('sw-vor').addEventListener('click', () => blaettere(1));
+  $('sw-zurueck').addEventListener('click', () => blaettere(-1));
+  $('sw-alle').addEventListener('click', () => waehleStrasse(null));
+  $('sw-mitte').addEventListener('click', () => { schliesseBlatt(); if ($('karte-box').hidden) $('liste').scrollTop = 0; else passeKarteAn(); });
+
   function zeigeHausAufKarte(st, h) {
-    zeigeTab('karte'); folge(false);
+    zeigeTab('karte'); folge(false); kartenStr = nurStr;
     setTimeout(() => { zeigeBlatt(st, h);
       if (h.ll) { // Haus in die Mitte des Kartenteils, den das Fenster frei lässt
         const z = Math.max(karte.getZoom(), 18), verdeckt = $('blatt').offsetHeight / 2;
-        karte.setView(karte.unproject(karte.project(h.ll, z).add([0, verdeckt]), z), z);
+        karte.setView(karte.unproject(karte.project(h.ll, z).add([0, verdeckt]), z), z, { animate: false });
       } }, 50);
   }
 
@@ -535,8 +588,9 @@
   function hilfe() {
     dialog(`<h2>So funktioniert’s</h2>
       <p><b>Karte:</b> Gelb sind die Straßen und Häuser deiner Sektion. Haus antippen, Rollen einstellen, „eingeworfen“ drücken. Erledigte Häuser werden grün.</p>
+      <p><b>Straße für Straße:</b> Straße auf der Karte antippen, dann ist nur noch sie zu sehen, auch in der Liste. Mit ‹ und › zur nächsten, mit „Alle“ zurück zur ganzen Sektion.</p>
       <p><b>Rollen:</b> Wohnen mehrere Familien im Haus, mit <b>+</b> die Zahl erhöhen. Das geht auch noch nach dem Abhaken. 0 heißt: erledigt, aber nichts eingeworfen.</p>
-      <p><b>Liste:</b> Kästchen antippen = abhaken (1 Rolle oder die Zahl aus der Liste). Hausnummer antippen = Haus auf der Karte zeigen und Rollen ändern.</p>
+      <p><b>Liste:</b> Haus antippen = abhaken (1 Rolle oder die Zahl aus der Liste). Danach daneben mit − und + die Rollen einstellen. 📍 zeigt das Haus auf der Karte.</p>
       <p><b>Teams:</b> In der Übersicht bei jeder Sektion auswählen, wer sie austrägt. Unter „Dieses Handy“ stellst du ein, zu welchem Team du gehörst.</p>
       <p><b>◎ Standort:</b> Springt immer zu dir und folgt dir. Karte verschieben hält das Folgen an, ◎ holt dich zurück.</p>
       <p><b>Navigation:</b> Haus antippen, dann „Mit dem Auto“ oder „Zu Fuß“. Die Navi-App führt von deinem Standort zur richtigen Straße vor dem Haus.</p>
