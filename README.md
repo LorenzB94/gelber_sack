@@ -58,7 +58,7 @@ Die App liegt in `app/` und läuft unter <https://lorenzb94.github.io/gelber_sac
 
 Menü ⋯ → **Chef-Bereich**. Das Passwort steht in `zugang/master-passwort.txt`.
 
-- **Übersichtskarte:** alle Sektionen farbig wie auf den Übersichtsseiten der PDF, für die ganze Gemeinde, Aichhalden, Ortskern und Rötenberg. Farbige Häuser sind offen, weiße erledigt, live von allen Handys. Darunter Team und Fortschritt je Sektion. Haus antippen zeigt Adresse, Team und Rollen.
+- **Übersichtskarte:** alle Sektionen farbig wie auf den Übersichtsseiten der PDF, für die ganze Gemeinde, Aichhalden, Ortskern und Rötenberg. Farbige Häuser sind offen, weiße erledigt, live von allen Handys. Darunter Team und Fortschritt je Sektion. Funktioniert wie eine große Sektion: heranzoomen, Haus antippen, Rollen einstellen und abhaken, mit Standort und Navigation. › öffnet die einzelne Sektion mit Liste.
 - **Auswertung:** Häuser, erledigt, offen, Rollen (und Säcke, wenn „Säcke je Rolle“ eingetragen ist) je Sektion und Straße. Zum Drucken oder als Excel-Datei (CSV), auch für archivierte Jahre.
 - **Letzte Änderungen:** einzelne Änderungen oder alles ab einem Zeitpunkt zurücknehmen.
 - **Sicherungen:** entstehen automatisch vor jedem Eingriff und lassen sich wiederherstellen.

@@ -15,7 +15,7 @@
   let gruppen = [];                  // je Straße der Sektion eine Kartenebene
   let kartenStr = null;              // Straße, auf die der Kartenausschnitt zuletzt eingestellt wurde
   let nurStr = null;                 // Index der Straße, die allein gezeigt wird, null = ganze Sektion
-  let blatt = null;                  // { st, h, rollen } des offenen Haus-Fensters
+  let blatt = null;                  // { st, h, rollen, sek } des offenen Haus-Fensters
 
   // ------------------------------------------------------------ Stand (Runde, Teams, Häuser)
   const dbKey = s => String(s).replace(/\//g, '_').replace(/[.#$\[\]]/g, '-');
@@ -23,8 +23,8 @@
   const runde = () => Stand.hole('runde') || { id: 'start', name: '' };
   const sekPfad = id => `stand/${runde().id}/${id}`;
   const sekStand = id => Stand.hole(sekPfad(id)) || {};
-  const eintrag = k => (sekStand(SEK.id).haus || {})[k];
-  const istErledigt = k => !!eintrag(k);
+  const eintrag = (k, sek = SEK) => (sekStand(sek.id).haus || {})[k];
+  const istErledigt = (k, sek) => !!eintrag(k, sek);
   const haushalte = h => Math.min(MAX_ROLLEN, Math.max(1, parseInt(h.hh, 10) || 1));
   const rollenText = n => n === 1 ? '1 Rolle' : `${n} Rollen`;
 
@@ -74,7 +74,7 @@
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(async d => {
       DATEN = d;
-      Chef.start({ $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, zaehle, teamDerSektion, sektionen: DATEN.sektionen });
+      Chef.start({ $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, zaehle, teamDerSektion, eintrag, zeigeBlatt, zeigeOrtBlatt, schliesseBlatt, nutzeKarte, folge, zumStandort, oeffneAusUebersicht, sektionen: DATEN.sektionen });
       Stand.start(aktualisiere, zeigeZugang, n => toast(`${n === 1 ? 'Eine Änderung wurde' : n + ' Änderungen wurden'} nicht übernommen – diese Austragung ist schon abgeschlossen`, 8000));
       const t = hashTeile();
       if (t.code && Stand.gemeinsam) {
@@ -109,8 +109,12 @@
     if (!Stand.bereit) { zeigeZugang(); return; }
     $('zugang').hidden = $('bericht').hidden = $('uebersicht').hidden = true;
     const sek = DATEN.sektionen.find(s => s.id === hashTeile().id);
-    if (sek) oeffneSektion(sek); else zeigeStart();
+    if (sek) { oeffneSektion(sek); return; }
+    zeigeStart();
+    if (zurUebersicht) { zurUebersicht = false; Chef.uebersicht(true); }
   }
+  let zurUebersicht = false; // Sektion wurde aus der Übersichtskarte geöffnet: ‹ führt dorthin zurück
+  function oeffneAusUebersicht(id) { zurUebersicht = true; location.hash = id; }
   function zeigeZugang() {
     SEK = null; schliesseBlatt(); dialogZu(); stoppeStandort();
     $('start').hidden = $('sektion').hidden = $('bericht').hidden = $('uebersicht').hidden = true; $('zugang').hidden = false;
@@ -127,7 +131,7 @@
     if (!DATEN || !Stand.bereit) return;
     zeigeVerbindung();
     Chef.aktualisiere();
-    if (SEK) aktualisiereSektion(); else if (!$('start').hidden) zeichneStart();
+    if (SEK) aktualisiereSektion(); else if (!$('start').hidden) zeichneStart(); else if (blatt) fuelleBlatt();
   }
   function zeigeVerbindung() {
     const s = Stand.status();
@@ -246,11 +250,11 @@
 
   // ------------------------------------------------------------ Sektion
   function oeffneSektion(sek) {
-    SEK = sek; nurStr = kartenStr = null; schliesseBlatt(); gezeigt.clear();
+    SEK = sek; nurStr = kartenStr = null; schliesseBlatt(); stoppeStandort(); gezeigt.clear();
     $('start').hidden = true; $('sektion').hidden = false;
     document.title = `${sek.id} ${sek.titel} – Gelbe Säcke`;
     $('s-titel').textContent = `${sek.id} · ${sek.titel}`;
-    baueListe(); baueKarte(); zeigeStrassenwahl(); zeigeTab('karte'); zeigeVerbindung(); aktualisiereSektion();
+    baueListe(); baueKarte(); nutzeKarte(karte); zeigeStrassenwahl(); zeigeTab('karte'); zeigeVerbindung(); aktualisiereSektion();
   }
   $('zurueck').addEventListener('click', () => { location.hash = ''; });
 
@@ -336,8 +340,8 @@
   });
 
   /** rollen: Anzahl eingeworfener Rollen, null = Haus wieder offen */
-  function trageEin(st, h, rollen) {
-    aendereStand(`${SEK.id}/haus/${hausKey(st, h)}`, rollen == null ? null : { r: rollen, t: Date.now(), v: ich() || sekStand(SEK.id).team || '' });
+  function trageEin(st, h, rollen, sek = SEK) {
+    aendereStand(`${sek.id}/haus/${hausKey(st, h)}`, rollen == null ? null : { r: rollen, t: Date.now(), v: ich() || sekStand(sek.id).team || '' });
     if (navigator.vibrate) try { navigator.vibrate(rollen == null ? 10 : 30); } catch (e) { /* egal */ }
   }
 
@@ -482,12 +486,12 @@
     $('b-navi').hidden = $('b-route').hidden = $('b-fuss').hidden = !ll;
     if (ll) { $('b-route').href = routeLink(ll, false); $('b-fuss').href = routeLink(ll, true); }
   }
-  function zeigeBlatt(st, h) { blatt = { st, h, rollen: haushalte(h) }; fuelleBlatt(); $('b-rollen').hidden = false; $('blatt').hidden = false; }
+  function zeigeBlatt(st, h, sek = SEK) { blatt = { st, h, sek, rollen: haushalte(h) }; fuelleBlatt(); $('b-rollen').hidden = false; $('blatt').hidden = false; }
   function fuelleBlatt() {
-    const { st, h } = blatt, e = eintrag(hausKey(st, h)), hh = haushalte(h);
+    const { st, h, sek } = blatt, e = eintrag(hausKey(st, h), sek), hh = haushalte(h);
     if (e) blatt.rollen = +e.r || 0;
     $('b-adresse').textContent = `${st.name} ${h.nr}`;
-    const info = [];
+    const info = SEK ? [] : [esc(`${sek.id} · ${teamDerSektion(sek) || 'kein Team'}`)];
     if (e) info.push(`<span class="gut">✓ ${rollenText(blatt.rollen)} eingeworfen, ${vor(e.t)}${teamName(e.v) ? ' von ' + esc(teamName(e.v)) : ''}</span>`);
     else if (hh > 1) info.push(`Laut Liste ${hh} Haushalte`);
     if (h.hinweis) info.push(/prüfen/.test(h.hinweis) ? `<span class="warn">${esc(h.hinweis)}</span>` : esc(h.hinweis));
@@ -499,22 +503,22 @@
     $('b-minus').disabled = blatt.rollen <= 0; $('b-plus').disabled = blatt.rollen >= MAX_ROLLEN;
     const b = $('b-erledigt'); b.classList.toggle('ok', !!e);
     b.textContent = e ? 'Rückgängig machen' : blatt.rollen ? `${rollenText(blatt.rollen)} eingeworfen` : 'Erledigt ohne Rolle';
-    b.onclick = () => { if (e) { blatt.rollen = hh; trageEin(st, h, null); } else trageEin(st, h, blatt.rollen); };
+    b.onclick = () => { if (e) { blatt.rollen = hh; trageEin(st, h, null, sek); } else trageEin(st, h, blatt.rollen, sek); };
     setzeNavi(navZiel(st, h));
     $('b-osm').href = h.ll ? `https://www.openstreetmap.org/?mlat=${h.ll[0]}&mlon=${h.ll[1]}#map=19/${h.ll[0]}/${h.ll[1]}` : st.link;
   }
   function rollenAendern(d) {
     if (!blatt) return;
     blatt.rollen = Math.min(MAX_ROLLEN, Math.max(0, blatt.rollen + d));
-    if (istErledigt(hausKey(blatt.st, blatt.h))) trageEin(blatt.st, blatt.h, blatt.rollen); else fuelleBlatt();
+    if (istErledigt(hausKey(blatt.st, blatt.h), blatt.sek)) trageEin(blatt.st, blatt.h, blatt.rollen, blatt.sek); else fuelleBlatt();
   }
   $('b-minus').addEventListener('click', () => rollenAendern(-1));
   $('b-plus').addEventListener('click', () => rollenAendern(1));
-  function zeigeOrtBlatt(st) {
+  function zeigeOrtBlatt(st, sek) { // sek nur aus der Übersichtskarte
     blatt = null; $('b-rollen').hidden = true;
     $('b-adresse').textContent = st.name;
     $('b-info').innerHTML = esc(st.bemerkung || 'Wohnplatz ohne bekannte Hausnummern – Häuser in den Notizen eintragen.');
-    const b = $('b-erledigt'); b.textContent = 'Zur Liste'; b.classList.remove('ok'); b.onclick = () => { schliesseBlatt(); zeigeTab('liste'); };
+    const b = $('b-erledigt'); b.textContent = sek ? `Sektion ${sek.id} öffnen` : 'Zur Liste'; b.classList.remove('ok'); b.onclick = () => { schliesseBlatt(); if (sek) oeffneAusUebersicht(sek.id); else zeigeTab('liste'); };
     setzeNavi(st.ort); $('b-osm').href = st.link;
     $('blatt').hidden = false;
   }
@@ -523,22 +527,24 @@
 
   // ------------------------------------------------------------ Standort
   // ◎ zentriert immer auf den eigenen Standort und folgt ihm, bis jemand die Karte verschiebt. Aus geht er beim Verlassen der Sektion.
+  let ortKarte = null; // Karte, auf der der Standort gezeigt wird: Sektion oder Übersicht des Chefs
+  function nutzeKarte(k) { ortKarte = k; }
   let punkt = null, kreis = null, wache = null, position = null, folgt = false;
   function stoppeStandort() {
     if (wache != null) navigator.geolocation.clearWatch(wache);
     wache = null; position = null; if (punkt) { punkt.remove(); kreis.remove(); punkt = kreis = null; } folge(false);
   }
-  function folge(an) { folgt = an; $('k-standort').classList.toggle('aktiv', an); $('k-standort').classList.toggle('an', wache != null && !an); }
-  function zentriere() { karte.setView(position, Math.max(karte.getZoom(), 17)); }
+  function folge(an) { folgt = an; for (const id of ['k-standort', 'ue-standort']) { $(id).classList.toggle('aktiv', an); $(id).classList.toggle('an', wache != null && !an); } }
+  function zentriere() { ortKarte.setView(position, Math.max(ortKarte.getZoom(), 17)); }
   function starteWache() {
     if (wache != null) navigator.geolocation.clearWatch(wache);
     wache = navigator.geolocation.watchPosition(p => {
       const erst = !position; position = [p.coords.latitude, p.coords.longitude];
       if (!punkt) {
-        kreis = L.circle(position, { radius: p.coords.accuracy, color: '#2b7bff', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(karte);
-        punkt = L.marker(position, { icon: L.divIcon({ className: '', html: '<div class="standort"></div>', iconSize: [18, 18] }), interactive: false }).addTo(karte);
+        kreis = L.circle(position, { radius: p.coords.accuracy, color: '#2b7bff', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(ortKarte);
+        punkt = L.marker(position, { icon: L.divIcon({ className: '', html: '<div class="standort"></div>', iconSize: [18, 18] }), interactive: false }).addTo(ortKarte);
       } else { punkt.setLatLng(position); kreis.setLatLng(position).setRadius(p.coords.accuracy); }
-      if (folgt) { if (erst) zentriere(); else karte.panTo(position); }
+      if (folgt) { if (erst) zentriere(); else ortKarte.panTo(position); }
       if (erst && p.coords.accuracy > 100) toast(`Standort noch ungenau (± ${Math.round(p.coords.accuracy)} m), wird gleich besser`, 4000);
       if (blatt) fuelleBlatt();
     }, e => {
@@ -546,11 +552,12 @@
       else if (!position) toast('Noch kein GPS-Empfang, Suche läuft weiter …', 4000);
     }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
   }
-  $('k-standort').addEventListener('click', () => {
+  $('k-standort').addEventListener('click', zumStandort);
+  function zumStandort() {
     if (!navigator.geolocation) { toast('Standort wird von diesem Gerät nicht unterstützt'); return; }
     if (wache == null) starteWache();
     folge(true); if (position) zentriere(); else toast('Standort wird gesucht …');
-  });
+  }
   // Handys halten die Ortung im Hintergrund an (z. B. während die Navi-App offen ist): beim Zurückkommen neu starten
   document.addEventListener('visibilitychange', () => { if (!document.hidden && wache != null) starteWache(); });
 

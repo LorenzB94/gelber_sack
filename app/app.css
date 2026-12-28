@@ -221,7 +221,11 @@ a { color: inherit; }
 .ue-wahl button { padding: 12px 4px; font-size: 14px; }
 .tabs button[aria-pressed=true] { color: var(--ink); border-bottom-color: var(--gelb); }
 .ue-inhalt { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-#ue-karte { flex: 3; min-height: 0; background: #e9e6df; z-index: 0; }
+.ue-box { flex: 3; min-height: 0; position: relative; }
+#ue-karte { position: absolute; inset: 0; background: #e9e6df; z-index: 0; }
+#ue-karte.ue-nah .ue-schild { display: none; }
+#ue-karte.ue-nah .leaflet-tile-pane { filter: grayscale(1) opacity(.85); }
+#ue-karte .str-label { pointer-events: none; }
 #ue-karte .leaflet-tile-pane { filter: grayscale(1) opacity(.55); } /* blass wie in der PDF, damit die Sektionsfarben vorne stehen */
 .ue-legende { flex: 2; min-height: 0; overflow-y: auto; background: var(--weiss); border-top: 1px solid var(--linie); padding: 8px 6px calc(var(--unten) + 12px) 12px; }
 .ue-zeichen { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 6px; }
