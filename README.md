@@ -58,6 +58,7 @@ Die App liegt in `app/` und läuft unter <https://lorenzb94.github.io/gelber_sac
 
 Menü ⋯ → **Chef-Bereich**. Das Passwort steht in `zugang/master-passwort.txt`.
 
+- **Übersichtskarte:** alle Sektionen farbig wie auf den Übersichtsseiten der PDF, für die ganze Gemeinde, Aichhalden, Ortskern und Rötenberg. Farbige Häuser sind offen, weiße erledigt, live von allen Handys. Darunter Team und Fortschritt je Sektion. Haus antippen zeigt Adresse, Team und Rollen.
 - **Auswertung:** Häuser, erledigt, offen, Rollen (und Säcke, wenn „Säcke je Rolle“ eingetragen ist) je Sektion und Straße. Zum Drucken oder als Excel-Datei (CSV), auch für archivierte Jahre.
 - **Letzte Änderungen:** einzelne Änderungen oder alles ab einem Zeitpunkt zurücknehmen.
 - **Sicherungen:** entstehen automatisch vor jedem Eingriff und lassen sich wiederherstellen.
@@ -118,7 +119,7 @@ gelber_sack/
 ├── app/                   Handy-App (statische Web-App, Inhalt hochladen)
 │   ├── index.html, app.js, app.css, sw.js, Icons
 │   ├── stand.js           gemeinsamer Stand (Teams, Haken, Rollen)
-│   ├── chef.js            Chef-Bereich (Auswertung, Rückgängig, neues Jahr)
+│   ├── chef.js            Chef-Bereich (Übersichtskarte, Auswertung, Rückgängig, neues Jahr)
 │   ├── anleitung.html     Anleitung mit Bildern (bilder/)
 │   ├── config.js          Adresse der Datenbank
 │   ├── daten.json         Sektionen, Straßen, Häuser (von pdf-erzeugen.ps1 erzeugt)

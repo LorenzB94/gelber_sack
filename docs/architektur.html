@@ -31,7 +31,7 @@ li { margin: 5px 0; max-width: 78ch; }
 <rect class="k" x="168" y="510" width="122" height="80" rx="8"/><text class="t" x="182" y="540">daten.json</text><text class="s" x="182" y="561">für die App</text>
 <path class="l" d="M160 116V164"/><path class="l" d="M30 199H20V417H28"/><path class="l" d="M160 334V382"/><path class="l" d="M91 450V508"/><path class="l" d="M229 450V508"/>
 <rect class="g" x="390" y="50" width="240" height="66" rx="8"/><text class="t" x="404" y="76">Oberfläche</text><text class="s" x="404" y="97">app.js: Karte, Liste, Navigation</text>
-<rect class="k" x="390" y="166" width="240" height="66" rx="8"/><text class="t" x="404" y="192">Chef-Bereich</text><text class="s" x="404" y="213">chef.js: Auswertung, Rückgängig</text>
+<rect class="k" x="390" y="166" width="240" height="66" rx="8"/><text class="t" x="404" y="192">Chef-Bereich</text><text class="s" x="404" y="213">chef.js: Übersicht, Auswertung</text>
 <rect class="g" x="390" y="282" width="240" height="84" rx="8"/><text class="t" x="404" y="308">Stand und Warteschlange</text><text class="s" x="404" y="329">stand.js, speichert zuerst im Handy</text><text class="s" x="404" y="347">(localStorage), dann in der Datenbank</text>
 <rect class="k" x="390" y="416" width="240" height="66" rx="8"/><text class="t" x="404" y="442">Offline-Speicher</text><text class="s" x="404" y="463">sw.js: App und Kartenbilder</text>
 <rect class="k" x="390" y="524" width="240" height="66" rx="8"/><text class="t" x="404" y="550">GPS des Handys</text><text class="s" x="404" y="571">nur auf dem Gerät, nie gesendet</text>
@@ -74,10 +74,11 @@ archiv/&lt;Zugangscode&gt;/&lt;Jahr&gt;                   abgeschlossen, mit fer
 <table><tr><th>Aktion</th><th>Ohne Code</th><th>Team (Link)</th><th>Chef (Master-Passwort)</th></tr>
 <tr><td>Stand sehen</td><td>nein</td><td>ja</td><td>ja</td></tr>
 <tr><td>Haus abhaken, einzelnen Haken zurücknehmen, Team anlegen, Notiz</td><td>nein</td><td>ja, nur im laufenden Jahr</td><td>ja</td></tr>
+<tr><td>Übersichtskarte aller Sektionen, Auswertung</td><td>nein</td><td>nein, in der App ausgeblendet</td><td>ja</td></tr>
 <tr><td>Team entfernen, Sicherung wiederherstellen, neues Jahr</td><td>nein</td><td>nein</td><td>ja</td></tr>
 <tr><td>Archiv ändern</td><td>nein</td><td>nein</td><td>nein</td></tr></table>
 <p style="margin-top:10px">Das prüft die Datenbank selbst, nicht nur die Oberfläche. Das Handy berechnet aus dem Master-Passwort einen Nachweis (PBKDF2, 200.000 Runden) und schickt ihn mit jeder Chef-Änderung mit. Die Datenbank vergleicht ihn mit dem Wert in ihren Regeln und verlangt einen frischen Zeitstempel. Das Passwort selbst wird nie gesendet oder gespeichert.</p>
-<p><b>Grenze:</b> Wer den Team-Link hat, kann einzelne Haken setzen und löschen und auch Protokoll und Archiv lesen. Auswertung und Sammel-Rücksetzen sind für Teams nur in der Oberfläche ausgeblendet. Alle Änderungen aus der App stehen im Protokoll und lassen sich zurücknehmen.</p>
+<p><b>Grenze:</b> Wer den Team-Link hat, kann einzelne Haken setzen und löschen und auch Protokoll und Archiv lesen. Übersichtskarte, Auswertung und Sammel-Rücksetzen sind für Teams nur in der Oberfläche ausgeblendet. Alle Änderungen aus der App stehen im Protokoll und lassen sich zurücknehmen.</p>
 
 <h2>Navigation und Standort</h2>
 <ul><li>Navigationsziel ist der Punkt auf der <b>eigenen Straße</b> vor dem Haus, nicht die Hausmitte. Rund 150 Häuser liegen näher an einer anderen Straße, dort konnte die Navi-App vorher falsch abbiegen.</li>

@@ -212,3 +212,26 @@ a { color: inherit; }
 }
 .b-navi { font-size: 13px; font-weight: 600; color: var(--grau); margin: 14px 0 -4px; }
 @media screen and (max-width: 480px) { .bericht table { font-size: 13px; } .bericht th, .bericht td { padding: 5px 3px; } .bericht th { font-size: 11px; } }
+
+/* Chef: Gesamtübersicht */
+.uebersicht { display: flex; flex-direction: column; height: 100dvh; }
+.ue-titel { font-weight: 800; font-size: 18px; line-height: 1.2; }
+.uebersicht .leiste .klein { color: var(--ink); }
+.ue-wahl { grid-template-columns: repeat(4, auto); }
+.ue-wahl button { padding: 12px 4px; font-size: 14px; }
+.tabs button[aria-pressed=true] { color: var(--ink); border-bottom-color: var(--gelb); }
+.ue-inhalt { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#ue-karte { flex: 3; min-height: 0; background: #e9e6df; z-index: 0; }
+#ue-karte .leaflet-tile-pane { filter: grayscale(1) opacity(.55); } /* blass wie in der PDF, damit die Sektionsfarben vorne stehen */
+.ue-legende { flex: 2; min-height: 0; overflow-y: auto; background: var(--weiss); border-top: 1px solid var(--linie); padding: 8px 6px calc(var(--unten) + 12px) 12px; }
+.ue-zeichen { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 6px; }
+.ue-zeichen i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--ink); background: var(--weiss); margin-right: 6px; }
+.ue-zeichen .ue-offen { background: var(--ink); }
+.ue-zeile { display: flex; align-items: center; border-top: 1px solid var(--linie); }
+.ue-zeile > button:first-child { flex: 1; display: flex; align-items: center; gap: 12px; text-align: left; border: 0; background: none; padding: 8px 0; }
+.ue-zeile .mitte { flex: 1; }
+.ue-schild span { display: grid; place-items: center; height: 100%; border: 2px solid #fff; border-radius: 6px; color: #fff; font-weight: 800; font-size: 12px; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+@media (min-width: 800px) {
+  .ue-inhalt { flex-direction: row; }
+  .ue-legende { flex: 0 0 340px; border-top: 0; border-left: 1px solid var(--linie); }
+}

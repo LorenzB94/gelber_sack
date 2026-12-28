@@ -74,7 +74,7 @@
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(async d => {
       DATEN = d;
-      Chef.start({ $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, sektionen: DATEN.sektionen });
+      Chef.start({ $, esc, dialog, dialogZu, toast, runde, sekStand, sekPfad, teams, teamName, hausKey, rollenText, vor, verwalteTeams, zeigeStart, zaehle, teamDerSektion, sektionen: DATEN.sektionen });
       Stand.start(aktualisiere, zeigeZugang, n => toast(`${n === 1 ? 'Eine Änderung wurde' : n + ' Änderungen wurden'} nicht übernommen – diese Austragung ist schon abgeschlossen`, 8000));
       const t = hashTeile();
       if (t.code && Stand.gemeinsam) {
@@ -107,13 +107,13 @@
   function route() {
     if (!DATEN) return;
     if (!Stand.bereit) { zeigeZugang(); return; }
-    $('zugang').hidden = true; $('bericht').hidden = true;
+    $('zugang').hidden = $('bericht').hidden = $('uebersicht').hidden = true;
     const sek = DATEN.sektionen.find(s => s.id === hashTeile().id);
     if (sek) oeffneSektion(sek); else zeigeStart();
   }
   function zeigeZugang() {
     SEK = null; schliesseBlatt(); dialogZu(); stoppeStandort();
-    $('start').hidden = $('sektion').hidden = $('bericht').hidden = true; $('zugang').hidden = false;
+    $('start').hidden = $('sektion').hidden = $('bericht').hidden = $('uebersicht').hidden = true; $('zugang').hidden = false;
   }
   $('z-form').addEventListener('submit', async e => {
     e.preventDefault(); $('z-fehler').textContent = 'Wird geprüft …';
@@ -126,6 +126,7 @@
   function aktualisiere() {
     if (!DATEN || !Stand.bereit) return;
     zeigeVerbindung();
+    Chef.aktualisiere();
     if (SEK) aktualisiereSektion(); else if (!$('start').hidden) zeichneStart();
   }
   function zeigeVerbindung() {
